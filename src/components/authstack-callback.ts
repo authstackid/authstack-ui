@@ -1,21 +1,10 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Store, ThunkDispatch, UnknownAction } from '@reduxjs/toolkit';
-import { exchangeNonce } from '../store/auth-slice.js';
-import type { AuthState } from '../store/auth-slice.js';
-
-type AppDispatch = ThunkDispatch<{ auth: AuthState }, unknown, UnknownAction>;
-type AppStore = Store<{ auth: AuthState }> & { dispatch: AppDispatch };
+import { authManager } from '../auth-manager.js';
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
 {
-    /**
-     * The Redux store. Must be set as a property (not an attribute).
-     * Set this before the element connects to the DOM.
-     */
-    @property({ attribute: false }) accessor store: AppStore | null = null;
-
     /** Path to navigate to after a successful token exchange. */
     @property({ type: String, attribute: 'redirect-to' }) accessor redirectTo: string = '/';
 
@@ -61,18 +50,9 @@ export class AuthStackCallback extends LitElement
             return;
         }
 
-        if (!this.store)
+        try
         {
-            this._status = 'error';
-            this._error = 'AuthStack callback: store property is required.';
-            console.error('<authstack-callback>: "store" property must be set.');
-            return;
-        }
-
-        const action = await this.store.dispatch(exchangeNonce(nonce));
-
-        if (exchangeNonce.fulfilled.match(action))
-        {
+            await authManager.exchangeNonce(nonce);
             this._status = 'success';
             if (this.redirectTo.startsWith('#') || this.redirectTo.startsWith('/#'))
             {
@@ -85,10 +65,12 @@ export class AuthStackCallback extends LitElement
                 window.dispatchEvent(new PopStateEvent('popstate'));
             }
         }
-        else
+        catch (err)
         {
             this._status = 'error';
-            this._error = (action.payload as string | undefined) ?? 'Authentication failed. Please try again.';
+            this._error = err instanceof Error
+                ? err.message
+                : 'Authentication failed. Please try again.';
         }
     }
 

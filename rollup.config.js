@@ -5,7 +5,7 @@ import typescript from '@rollup/plugin-typescript';
 // bundled into the ESM output. Using a function covers sub-path imports
 // like @reduxjs/toolkit/dist/query/... that a plain string array would miss.
 const esmExternal = (id) =>
-    /^(lit|@lit|@reduxjs\/toolkit|redux|immer|reselect|tslib)/.test(id);
+    /^(lit|@lit|tslib)/.test(id);
 
 /** @type {import('rollup').RollupOptions[]} */
 export default [

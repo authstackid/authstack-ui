@@ -1,10 +1,9 @@
 import { fixture, expect, html, elementUpdated } from '@open-wc/testing';
-import { configureStore } from '@reduxjs/toolkit';
 import '../../src/components/authstack-sign-in.js';
 import '../../src/components/authstack-callback.js';
 import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import type { AuthStackCallback } from '../../src/components/authstack-callback.js';
-import { authReducer, configureAuth, exchangeNonce } from '../../src/store/auth-slice.js';
+import { authManager } from '../../src/auth-manager.js';
 
 // ── <authstack-sign-in> ───────────────────────────────────────────────────────
 
@@ -103,11 +102,10 @@ describe('<authstack-sign-in>', () =>
 
 describe('<authstack-callback>', () =>
 {
-    function makeStore()
+    function setup()
     {
-        const store = configureStore({ reducer: { auth: authReducer } });
-        store.dispatch(configureAuth('https://api.example.com/api/v1/auth'));
-        return store;
+        authManager.configure('https://api.example.com/api/v1/auth');
+        authManager.clearAuth();
     }
 
     function setHash(hash: string)
@@ -120,45 +118,36 @@ describe('<authstack-callback>', () =>
 
     it('strips the nonce from the URL before dispatching', async () =>
     {
+        setup();
         setHash('#nonce=test-nonce-123');
         let replacedWith = '';
         const origReplaceState = history.replaceState.bind(history);
         history.replaceState = (_s: unknown, _t: string, url: string) => { replacedWith = url; };
 
-        const fetchMock = window.fetch;
+        const origFetch = window.fetch;
         window.fetch = async () => new Response(
             JSON.stringify({ accessToken: 'at', refreshToken: 'rt' }),
             { status: 200 }
         );
 
-        const store = makeStore();
-        Object.defineProperty(window, 'location', {
-            value: { ...window.location, replace: () => undefined },
-            writable: true,
-        });
-
-        const el = await fixture<AuthStackCallback>(html`
-            <authstack-callback
-                .store=${store}
-                redirect-to="/dashboard">
+        await fixture<AuthStackCallback>(html`
+            <authstack-callback redirect-to="/dashboard">
             </authstack-callback>
         `);
 
         expect(replacedWith).to.not.include('nonce');
 
         history.replaceState = origReplaceState;
-        window.fetch = fetchMock;
+        window.fetch = origFetch;
     });
 
     it('shows error state when no nonce is present', async () =>
     {
+        setup();
         setHash('');
-        const store = makeStore();
 
         const el = await fixture<AuthStackCallback>(html`
-            <authstack-callback
-                .store=${store}
-                redirect-to="/dashboard">
+            <authstack-callback redirect-to="/dashboard">
             </authstack-callback>
         `);
         await elementUpdated(el);
@@ -169,17 +158,15 @@ describe('<authstack-callback>', () =>
 
     it('shows error when exchange fails', async () =>
     {
+        setup();
         setHash('#nonce=bad-nonce');
         window.fetch = async () => new Response(
             JSON.stringify({ message: 'State token not found or expired.' }),
             { status: 404 }
         );
 
-        const store = makeStore();
         const el = await fixture<AuthStackCallback>(html`
-            <authstack-callback
-                .store=${store}
-                redirect-to="/dashboard">
+            <authstack-callback redirect-to="/dashboard">
             </authstack-callback>
         `);
         await elementUpdated(el);
