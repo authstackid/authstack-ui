@@ -1,6 +1,6 @@
 # @codesense/authstack-ui
 
-Frontend SDK for AuthStack — web components and state management for OAuth authentication flows. Framework-agnostic; works with React, Vue, Angular, or plain HTML.
+Ready-to-use sign-in components for web apps. Pair with Codesense.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft, or any OIDC compliant IDP.
 
 ## Installation
 
