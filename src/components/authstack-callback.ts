@@ -1,13 +1,12 @@
 import { LitElement, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
+import { getConfig } from '../config.js';
+import { navigate } from '../navigate.js';
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
 {
-    /** Path to navigate to after a successful token exchange. */
-    @property({ type: String, attribute: 'redirect-to' }) accessor redirectTo: string = '/';
-
     @state() private accessor _status: 'pending' | 'success' | 'error' = 'pending';
     @state() private accessor _error: string | null = null;
 
@@ -24,7 +23,14 @@ export class AuthStackCallback extends LitElement
 
     private async handleCallback(): Promise<void>
     {
-        // Step 1: extract nonce — try search params (History API) first, then hash (hash routing).
+        const config = getConfig();
+        if (!config)
+        {
+            this._status = 'error';
+            this._error = 'AuthStack.configure() has not been called.';
+            return;
+        }
+
         const nonce = new URLSearchParams(window.location.search).get('nonce')
             ?? (() =>
             {
@@ -33,10 +39,12 @@ export class AuthStackCallback extends LitElement
                 return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('nonce');
             })();
 
-        // Step 2: strip the nonce from the URL before any async work.
         if (window.location.search.includes('nonce='))
         {
-            history.replaceState(null, '', window.location.pathname);
+            const params = new URLSearchParams(window.location.search);
+            params.delete('nonce');
+            const qs = params.toString();
+            history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
         }
         else if (window.location.hash)
         {
@@ -52,18 +60,20 @@ export class AuthStackCallback extends LitElement
 
         try
         {
-            await authManager.exchangeNonce(nonce);
+            const result = await authManager.exchangeNonce(nonce);
+
+            if (result.status === 'registration_required')
+            {
+                const regBase = config.redirects.register;
+                const regPath = regBase.includes('?')
+                    ? `${regBase}&state=${encodeURIComponent(nonce)}`
+                    : `${regBase}?state=${encodeURIComponent(nonce)}`;
+                navigate(regPath, config.mode);
+                return;
+            }
+
             this._status = 'success';
-            if (this.redirectTo.startsWith('#') || this.redirectTo.startsWith('/#'))
-            {
-                history.pushState(null, '', this.redirectTo);
-                window.dispatchEvent(new HashChangeEvent('hashchange'));
-            }
-            else
-            {
-                history.pushState(null, '', this.redirectTo);
-                window.dispatchEvent(new PopStateEvent('popstate'));
-            }
+            navigate(config.redirects.signedIn, config.mode);
         }
         catch (err)
         {
@@ -79,10 +89,8 @@ export class AuthStackCallback extends LitElement
         if (this._status === 'pending')
         {
             return html`
-                <div class="ak-callback ak-callback--pending" aria-live="polite" aria-busy="true">
-                    <slot name="pending">
-                        <span>Completing sign in…</span>
-                    </slot>
+                <div class="authstack-callback authstack-callback--pending" aria-live="polite" aria-busy="true">
+                    <span>Completing sign in…</span>
                 </div>
             `;
         }
@@ -90,10 +98,8 @@ export class AuthStackCallback extends LitElement
         if (this._status === 'error')
         {
             return html`
-                <div class="ak-callback ak-callback--error" role="alert">
-                    <slot name="error">
-                        <span>${this._error}</span>
-                    </slot>
+                <div class="authstack-callback authstack-callback--error" role="alert">
+                    <span>${this._error}</span>
                 </div>
             `;
         }

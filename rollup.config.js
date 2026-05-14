@@ -24,13 +24,12 @@ export default [
             typescript({ tsconfig: './tsconfig.json', declaration: true, declarationDir: 'dist/esm' }),
         ],
     },
-    // UMD build (CDN) — bundles everything including lit and RTK
+    // IIFE build (CDN/browser) — window.AuthStack is the flat public API object
     {
-        input: 'src/index.ts',
+        input: 'src/browser.ts',
         output: {
             file: 'dist/umd/authstack-ui.js',
-            format: 'umd',
-            name: 'AuthStackUI',
+            format: 'iife',
             sourcemap: true,
         },
         plugins: [

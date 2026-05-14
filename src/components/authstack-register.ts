@@ -1,0 +1,188 @@
+import { LitElement, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { authManager } from '../auth-manager.js';
+import { getConfig, redirectIfSignedIn } from '../config.js';
+import { navigate } from '../navigate.js';
+
+@customElement('authstack-register')
+export class AuthStackRegister extends LitElement
+{
+    @property({ type: Boolean, attribute: 'no-redirect' }) accessor noRedirect = false;
+    @state() private accessor _status: 'loading' | 'ready' | 'submitting' | 'error' = 'loading';
+    @state() private accessor _email: string = '';
+    @state() private accessor _displayName: string = '';
+    @state() private accessor _error: string | null = null;
+    @state() private accessor _state: string = '';
+
+    private _onPageShow = (e: PageTransitionEvent): void =>
+    {
+        if (e.persisted && !this.noRedirect) redirectIfSignedIn();
+    };
+
+    override createRenderRoot(): HTMLElement
+    {
+        return this;
+    }
+
+    override async connectedCallback(): Promise<void>
+    {
+        super.connectedCallback();
+        if (!this.noRedirect) redirectIfSignedIn();
+        window.addEventListener('pageshow', this._onPageShow);
+
+        const config = getConfig();
+        if (!config)
+        {
+            this._status = 'error';
+            this._error = 'AuthStack.configure() has not been called.';
+            return;
+        }
+
+        const nonce = new URLSearchParams(window.location.search).get('state')
+            ?? (() =>
+            {
+                const h = window.location.hash.slice(1);
+                const q = h.indexOf('?');
+                return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('state');
+            })();
+
+        if (window.location.search.includes('state='))
+        {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('state');
+            const qs = params.toString();
+            history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+        }
+        else if (window.location.hash.includes('state='))
+        {
+            const hashContent = window.location.hash.slice(1);
+            const q = hashContent.indexOf('?');
+            if (q >= 0)
+            {
+                const hashParams = new URLSearchParams(hashContent.slice(q + 1));
+                hashParams.delete('state');
+                const newHash = hashContent.slice(0, q) + (hashParams.toString() ? '?' + hashParams.toString() : '');
+                history.replaceState(null, '', window.location.pathname + window.location.search + '#' + newHash);
+            }
+        }
+
+        if (!nonce)
+        {
+            navigate(config.redirects.signedOut ?? '/', config.mode);
+            return;
+        }
+
+        this._state = nonce;
+
+        try
+        {
+            const info = await authManager.getRegistrationInfo(nonce);
+            this._email = info.email;
+            this._displayName = info.displayName ?? '';
+            this._status = 'ready';
+        }
+        catch (err)
+        {
+            this._status = 'error';
+            this._error = err instanceof Error ? err.message : 'Registration link has expired. Please sign in again.';
+        }
+    }
+
+    override disconnectedCallback(): void
+    {
+        super.disconnectedCallback();
+        window.removeEventListener('pageshow', this._onPageShow);
+    }
+
+    private async handleSubmit(e: Event): Promise<void>
+    {
+        e.preventDefault();
+        const displayName = this._displayName.trim();
+        if (!displayName) return;
+
+        const config = getConfig()!;
+        this._status = 'submitting';
+        this._error = null;
+
+        try
+        {
+            await authManager.register(this._state, displayName);
+            navigate(config.redirects.registered, config.mode);
+        }
+        catch (err)
+        {
+            this._status = 'ready';
+            this._error = err instanceof Error ? err.message : 'Registration failed. Please try again.';
+        }
+    }
+
+    override render()
+    {
+        if (this._status === 'loading')
+        {
+            return html`
+                <div class="authstack-register authstack-register--loading" aria-live="polite" aria-busy="true">
+                    <span>Loading…</span>
+                </div>
+            `;
+        }
+
+        if (this._status === 'error')
+        {
+            return html`
+                <div class="authstack-register authstack-register--error" role="alert">
+                    <span>${this._error}</span>
+                    <a class="authstack-register__back" href="/">Back to sign in</a>
+                </div>
+            `;
+        }
+
+        const isSubmitting = this._status === 'submitting';
+
+        return html`
+            <form class="authstack-register" @submit=${this.handleSubmit} novalidate>
+                <div class="authstack-register__field">
+                    <label class="authstack-register__label" for="authstack-register-email">Email</label>
+                    <input
+                        id="authstack-register-email"
+                        class="authstack-register__input authstack-register__input--email"
+                        type="email"
+                        .value=${this._email}
+                        disabled
+                        aria-readonly="true" />
+                </div>
+                <div class="authstack-register__field">
+                    <label class="authstack-register__label" for="authstack-register-name">Display name</label>
+                    <input
+                        id="authstack-register-name"
+                        class="authstack-register__input authstack-register__input--name"
+                        type="text"
+                        .value=${this._displayName}
+                        @input=${(e: InputEvent) => { this._displayName = (e.target as HTMLInputElement).value; }}
+                        ?disabled=${isSubmitting}
+                        required
+                        autocomplete="name" />
+                </div>
+                ${this._error ? html`<div class="authstack-register__error" role="alert">${this._error}</div>` : nothing}
+                <button
+                    class="authstack-register__submit"
+                    type="submit"
+                    ?disabled=${isSubmitting || !this._displayName.trim()}
+                    aria-busy=${isSubmitting ? 'true' : 'false'}>
+                    ${isSubmitting
+                        ? html`<span class="authstack-register__spinner" aria-hidden="true"></span>`
+                        : nothing}
+                    Create account
+                </button>
+            </form>
+        `;
+    }
+}
+
+declare global
+{
+    interface HTMLElementTagNameMap
+    {
+        'authstack-register': AuthStackRegister;
+    }
+}

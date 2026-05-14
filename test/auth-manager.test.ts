@@ -30,10 +30,10 @@ describe('configure', () =>
         vi.restoreAllMocks();
     });
 
-    it('accepts an AuthStackConfig object', () =>
+    it('accepts an object with apiBase', () =>
     {
         const manager = new AuthManager();
-        manager.configure({ apiBase: 'https://api.example.com', cookieRefresh: true });
+        manager.configure({ apiBase: 'https://api.example.com' });
         expect(manager.status).toBe('idle');
     });
 });
@@ -45,12 +45,11 @@ describe('clearAuth', () =>
     it('resets to idle with null tokens', () =>
     {
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
+        manager.setTokens({ accessToken: 'at' });
         manager.clearAuth();
 
         expect(manager.status).toBe('idle');
         expect(manager.accessToken).toBeNull();
-        expect(manager.refreshToken).toBeNull();
         expect(manager.error).toBeNull();
         expect(manager.isAuthenticated).toBe(false);
     });
@@ -58,24 +57,14 @@ describe('clearAuth', () =>
 
 describe('setTokens', () =>
 {
-    it('sets authenticated status and tokens', () =>
+    it('sets authenticated status and access token', () =>
     {
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'new-at', refreshToken: 'new-rt' });
+        manager.setTokens({ accessToken: 'new-at' });
 
         expect(manager.status).toBe('authenticated');
         expect(manager.accessToken).toBe('new-at');
-        expect(manager.refreshToken).toBe('new-rt');
         expect(manager.isAuthenticated).toBe(true);
-    });
-
-    it('preserves existing refreshToken when not provided', () =>
-    {
-        const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
-        manager.setTokens({ accessToken: 'new-at' });
-
-        expect(manager.refreshToken).toBe('rt');
     });
 });
 
@@ -85,11 +74,11 @@ describe('exchangeNonce', () =>
 {
     beforeEach(() => vi.restoreAllMocks());
 
-    it('sets authenticated and stores tokens on success', async () =>
+    it('sets authenticated and stores access token on success', async () =>
     {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ accessToken: 'at1', refreshToken: 'rt1' }),
+            json: async () => ({ accessToken: 'at1' }),
         }));
 
         const manager = makeManager();
@@ -97,7 +86,6 @@ describe('exchangeNonce', () =>
 
         expect(manager.isAuthenticated).toBe(true);
         expect(manager.accessToken).toBe('at1');
-        expect(manager.refreshToken).toBe('rt1');
     });
 
     it('sets error status and throws when server returns non-ok', async () =>
@@ -120,7 +108,7 @@ describe('exchangeNonce', () =>
     {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ accessToken: 'at', refreshToken: 'rt' }),
+            json: async () => ({ accessToken: 'at' }),
         });
         vi.stubGlobal('fetch', fetchMock);
 
@@ -135,7 +123,7 @@ describe('exchangeNonce', () =>
     {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ accessToken: 'at', refreshToken: 'rt' }),
+            json: async () => ({ accessToken: 'at' }),
         }));
 
         const manager = makeManager();
@@ -153,25 +141,18 @@ describe('refreshTokens', () =>
 {
     beforeEach(() => vi.restoreAllMocks());
 
-    it('throws immediately when no refresh token is in state', async () =>
-    {
-        const manager = makeManager();
-        await expect(manager.refreshTokens()).rejects.toThrow('No refresh token available.');
-    });
-
-    it('rotates tokens on success', async () =>
+    it('updates access token on success', async () =>
     {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ accessToken: 'new-at', refreshToken: 'new-rt' }),
+            json: async () => ({ accessToken: 'new-at' }),
         }));
 
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'old-at', refreshToken: 'old-rt' });
+        manager.setTokens({ accessToken: 'old-at' });
         await manager.refreshTokens();
 
         expect(manager.accessToken).toBe('new-at');
-        expect(manager.refreshToken).toBe('new-rt');
     });
 
     it('clears tokens, sets error, and throws on failure', async () =>
@@ -183,28 +164,27 @@ describe('refreshTokens', () =>
         }));
 
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
+        manager.setTokens({ accessToken: 'at' });
         await expect(manager.refreshTokens()).rejects.toThrow();
 
         expect(manager.status).toBe('error');
         expect(manager.accessToken).toBeNull();
-        expect(manager.refreshToken).toBeNull();
     });
 
-    it('sends the current refresh token in the request body', async () =>
+    it('sends no body — relies on HttpOnly session cookie', async () =>
     {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
-            json: async () => ({ accessToken: 'at', refreshToken: 'rt' }),
+            json: async () => ({ accessToken: 'at' }),
         });
         vi.stubGlobal('fetch', fetchMock);
 
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'my-rt' });
         await manager.refreshTokens();
 
-        const body = JSON.parse(fetchMock.mock.calls[0][1].body as string) as { refreshToken: string };
-        expect(body.refreshToken).toBe('my-rt');
+        const init = fetchMock.mock.calls[0][1] as RequestInit;
+        expect(init.body).toBeUndefined();
+        expect(init.credentials).toBe('include');
     });
 });
 
@@ -219,12 +199,11 @@ describe('logout', () =>
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
 
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
+        manager.setTokens({ accessToken: 'at' });
         await manager.logout();
 
         expect(manager.status).toBe('idle');
         expect(manager.accessToken).toBeNull();
-        expect(manager.refreshToken).toBeNull();
     });
 
     it('clears state even when server call fails', async () =>
@@ -232,22 +211,25 @@ describe('logout', () =>
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network error')));
 
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
+        manager.setTokens({ accessToken: 'at' });
         await manager.logout();
 
         expect(manager.status).toBe('idle');
         expect(manager.accessToken).toBeNull();
     });
 
-    it('does not call fetch when no refresh token exists', async () =>
+    it('always calls the logout endpoint regardless of auth state', async () =>
     {
-        const fetchMock = vi.fn();
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true });
         vi.stubGlobal('fetch', fetchMock);
 
         const manager = makeManager();
         await manager.logout();
 
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://api.example.com/api/v1/auth/logout',
+            expect.objectContaining({ method: 'POST', credentials: 'include' }),
+        );
     });
 });
 
@@ -287,7 +269,7 @@ describe('selectors', () =>
     it('isAuthenticated is true after setTokens', () =>
     {
         const manager = makeManager();
-        manager.setTokens({ accessToken: 'at', refreshToken: 'rt' });
+        manager.setTokens({ accessToken: 'at' });
         expect(manager.isAuthenticated).toBe(true);
     });
 

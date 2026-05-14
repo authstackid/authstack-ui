@@ -1,22 +1,34 @@
 // ── Types ────────────────────────────────────────────────────────────────────
 
+export interface AuthUser {
+    sub:    string;
+    email?: string;
+    name?:  string;
+    [claim: string]: unknown;
+}
+
 export interface AuthState {
     status: 'idle' | 'pending' | 'authenticated' | 'error';
     accessToken: string | null;
-    refreshToken: string | null;
+    accessTokenInCookie: boolean;
     error: string | null;
 }
 
 export interface TokenPair {
     accessToken: string;
-    /** Absent when the server is configured to use HttpOnly cookie refresh tokens. */
-    refreshToken?: string;
 }
 
-export interface AuthStackConfig {
+export interface RegistrationInfo {
+    email: string;
+    displayName?: string;
+}
+
+export type ExchangeResult =
+    | { status: 'ok' }
+    | { status: 'registration_required'; info: RegistrationInfo; state: string };
+
+interface AuthManagerConfig {
     apiBase: string;
-    /** Set to true when the backend uses HttpOnly cookie refresh tokens. Default: false. */
-    cookieRefresh?: boolean;
 }
 
 // ── AuthManager ───────────────────────────────────────────────────────────────
@@ -26,61 +38,66 @@ export class AuthManager extends EventTarget
     private _state: AuthState = {
         status: 'idle',
         accessToken: null,
-        refreshToken: null,
+        accessTokenInCookie: false,
         error: null,
     };
     private _apiBase = '';
-    private _cookieRefresh = false;
+
+    get user(): AuthUser | null
+    {
+        const token = this._state.accessToken;
+        if (!token) return null;
+        try
+        {
+            const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const user = JSON.parse(decodeURIComponent(
+                atob(payload).split('').map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+            )) as AuthUser;
+            if (typeof user.exp === 'number' && user.exp * 1000 < Date.now()) return null;
+            return user;
+        }
+        catch { return null; }
+    }
 
     get accessToken(): string | null { return this._state.accessToken; }
-    get refreshToken(): string | null { return this._state.refreshToken; }
+    get accessTokenInCookie(): boolean { return this._state.accessTokenInCookie; }
     get status(): AuthState['status'] { return this._state.status; }
     get isAuthenticated(): boolean { return this._state.status === 'authenticated'; }
     get error(): string | null { return this._state.error; }
     get state(): Readonly<AuthState> { return { ...this._state }; }
 
-    /**
-     * Configures the auth manager. Call once during app initialisation.
-     * Accepts either a plain API base URL string or an AuthStackConfig object.
-     */
-    configure(config: string | AuthStackConfig): void
+    configure(config: string | AuthManagerConfig): void
     {
-        if (typeof config === 'string')
-        {
-            this._apiBase = config.replace(/\/$/, '');
-        }
-        else
-        {
-            this._apiBase = config.apiBase.replace(/\/$/, '');
-            this._cookieRefresh = config.cookieRefresh ?? false;
-        }
+        this._apiBase = (typeof config === 'string' ? config : config.apiBase).replace(/\/$/, '');
     }
 
     /** Clears auth state without a network call. */
     clearAuth(): void
     {
-        this._update({ status: 'idle', accessToken: null, refreshToken: null, error: null });
+        this._update({ status: 'idle', accessToken: null, accessTokenInCookie: false, error: null });
     }
 
-    /** Updates tokens directly (e.g. after re-auth in base query). */
+    /** Restores the access token from persistent storage (e.g. sessionStorage in MPA mode). */
+    restoreSession(tokens: { accessToken?: string | null }): void
+    {
+        const at = tokens.accessToken ?? this._state.accessToken;
+        if (!at) return;
+        this._update({ status: 'authenticated', accessToken: at, accessTokenInCookie: false, error: null });
+    }
+
+    /** Updates the access token directly (e.g. after re-auth in base query). */
     setTokens(tokens: TokenPair): void
     {
-        this._update({
-            status: 'authenticated',
-            accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken !== undefined
-                ? tokens.refreshToken
-                : this._state.refreshToken,
-            error: null,
-        });
+        this._update({ status: 'authenticated', accessToken: tokens.accessToken, accessTokenInCookie: false, error: null });
     }
 
     /**
-     * Exchanges a one-time nonce (from the /auth/callback URL) for tokens.
+     * Exchanges a one-time nonce (from the /auth/callback URL) for tokens or registration info.
      * Calls GET {apiBase}/exchange?state=<nonce>.
-     * Throws on failure — the error message is also stored in state.
+     * Returns { status: 'ok' } on successful sign-in, or { status: 'registration_required', ... }
+     * when the user has not yet registered. Throws on network/server failure.
      */
-    async exchangeNonce(nonce: string): Promise<void>
+    async exchangeNonce(nonce: string): Promise<ExchangeResult>
     {
         this._update({ ...this._state, status: 'pending', error: null });
 
@@ -95,63 +112,111 @@ export class AuthManager extends EventTarget
             throw new Error(message);
         }
 
-        this.setTokens(await res.json() as TokenPair);
+        const data = await res.json() as { status: string; accessToken?: string; accessTokenInCookie?: boolean; email?: string; displayName?: string };
+
+        if (data.status === 'registration_required')
+        {
+            this._update({ ...this._state, status: 'idle', error: null });
+            return { status: 'registration_required', info: { email: data.email!, displayName: data.displayName }, state: nonce };
+        }
+
+        if (data.accessTokenInCookie)
+            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
+        else
+            this.setTokens({ accessToken: data.accessToken! });
+        return { status: 'ok' };
     }
 
     /**
-     * Rotates the refresh token. Calls POST {apiBase}/refresh.
-     * In cookie mode the refresh token is sent automatically as an HttpOnly cookie.
-     * Throws on failure — tokens are cleared and status set to error.
+     * Fetches registration info for a pending state nonce.
+     * Calls GET {apiBase}/exchange?state=<nonce> and expects registration_required status.
+     * Throws if the state has expired or is not in a registration_required state.
      */
-    async refreshTokens(): Promise<void>
+    async getRegistrationInfo(state: string): Promise<RegistrationInfo>
     {
-        if (!this._cookieRefresh && !this._state.refreshToken)
+        const url = `${this._apiBase}/exchange?state=${encodeURIComponent(state)}`;
+        const res = await fetch(url, { credentials: 'include' });
+
+        if (!res.ok)
         {
-            throw new Error('No refresh token available.');
+            const body = await res.json().catch(() => ({})) as { message?: string };
+            throw new Error(body.message ?? `Exchange failed (${res.status})`);
         }
 
-        const res = await fetch(`${this._apiBase}/refresh`, {
+        const data = await res.json() as { status: string; email?: string; displayName?: string };
+        if (data.status !== 'registration_required' || !data.email)
+            throw new Error('Registration state not found or already used.');
+
+        return { email: data.email, displayName: data.displayName };
+    }
+
+    /**
+     * Submits the registration form. Calls POST {apiBase}/register with { state, displayName }.
+     * Sets auth tokens on success. Throws on failure.
+     */
+    async register(state: string, displayName: string): Promise<void>
+    {
+        const res = await fetch(`${this._apiBase}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: this._cookieRefresh
-                ? '{}'
-                : JSON.stringify({ refreshToken: this._state.refreshToken }),
+            body: JSON.stringify({ state, displayName }),
+        });
+
+        if (!res.ok)
+        {
+            const body = await res.json().catch(() => ({})) as { message?: string };
+            throw new Error(body.message ?? `Registration failed (${res.status})`);
+        }
+
+        const regData = await res.json() as { accessToken?: string; accessTokenInCookie?: boolean };
+        if (regData.accessTokenInCookie)
+            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
+        else
+            this.setTokens(regData as TokenPair);
+    }
+
+    /**
+     * Rotates the session. Calls POST {apiBase}/refresh — the HttpOnly session cookie
+     * is sent automatically by the browser. Throws on failure.
+     */
+    async refreshTokens(): Promise<void>
+    {
+        const res = await fetch(`${this._apiBase}/refresh`, {
+            method: 'POST',
+            credentials: 'include',
         });
 
         if (!res.ok)
         {
             const body = await res.json().catch(() => ({})) as { message?: string };
             const message = body.message ?? `Refresh failed (${res.status})`;
-            this._update({ status: 'error', accessToken: null, refreshToken: null, error: message });
+            this._update({ status: 'error', accessToken: null, accessTokenInCookie: false, error: message });
             throw new Error(message);
         }
 
-        this.setTokens(await res.json() as TokenPair);
+        const refreshData = await res.json() as { accessToken?: string; accessTokenInCookie?: boolean };
+        if (refreshData.accessTokenInCookie)
+            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
+        else
+            this.setTokens(refreshData as TokenPair);
     }
 
     /**
-     * Revokes the current session. Calls POST {apiBase}/logout.
-     * In cookie mode the refresh token is sent automatically as an HttpOnly cookie.
+     * Revokes the current session. Calls POST {apiBase}/logout — the HttpOnly session
+     * cookie is sent automatically and cleared by the server response.
      * Always clears local state regardless of server response.
      */
     async logout(): Promise<void>
     {
-        if (!this._cookieRefresh && !this._state.refreshToken)
+        try
         {
-            this.clearAuth();
-            return;
+            await fetch(`${this._apiBase}/logout`, {
+                method: 'POST',
+                credentials: 'include',
+            });
         }
-
-        // Best-effort — we clear state regardless of outcome
-        await fetch(`${this._apiBase}/logout`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: this._cookieRefresh
-                ? '{}'
-                : JSON.stringify({ refreshToken: this._state.refreshToken }),
-        }).catch(() => undefined);
+        catch { /* best-effort — clear state regardless */ }
 
         this.clearAuth();
     }
