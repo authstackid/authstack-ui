@@ -1,5 +1,5 @@
 {
-    "name": "@codesense/authstack-ui",
+    "name": "@codesensedev/authstack-ui",
     "version": "0.0.0",
     "description": "Ready-to-use sign-in components for web apps. Pair with Codesense.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft, or any OIDC compliant IDP.",
     "type": "module",
