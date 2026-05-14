@@ -1,151 +1,166 @@
-# @codesense/authstack-ui
+# @codesensedev/authstack-ui
 
-Ready-to-use sign-in components for web apps. Pair with Codesense.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft, or any OIDC compliant IDP.
+Ready-to-use sign-in components for web apps. Pair with Codesense.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft.
 
 ## Installation
 
 ```bash
-npm install @codesense/authstack-ui
+npm install @codesensedev/authstack-ui
 ```
 
-Peer dependencies:
+Peer dependency:
 
 ```bash
-npm install lit @reduxjs/toolkit
+npm install lit
 ```
 
 > **GitHub Packages** — this package is published to GitHub Packages. Add the following to your `.npmrc`:
 > ```
-> @codesense:registry=https://npm.pkg.github.com
+> @codesensedev:registry=https://npm.pkg.github.com
 > //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 > ```
 
 ## Quick start
 
-```ts
-import { configureAuth } from '@codesense/authstack-ui'
-import '@codesense/authstack-ui/components'
+Call `configure()` once during app init, then place the components on the appropriate routes:
 
-configureAuth({
-  apiBase: 'https://your-api.example.com/auth',
-  cookieRefresh: true,   // match your backend's UseRefreshCookies setting
+```ts
+import { configure } from '@codesensedev/authstack-ui'
+
+configure({
+  apiBase: 'https://your-api.example.com/api/v1/auth',
+  mode: 'spa',     // 'spa' (History API), 'hash', or 'mpa' (full page reloads)
+  redirects: {
+    signedIn:   '/dashboard',   // after successful sign in
+    register:   '/register',    // new users — ?state= is appended automatically
+    registered: '/dashboard',   // after registration completes
+    signedOut:  '/',            // optional — after sign out
+  },
+  providers: [
+    { id: 'google',    label: 'Sign in with Google' },
+    { id: 'github',    label: 'Sign in with GitHub' },
+    { id: 'microsoft', label: 'Sign in with Microsoft' },
+  ],
 })
 ```
 
-```html
-<authstack-sign-in provider="google"></authstack-sign-in>
-<authstack-sign-in provider="github"></authstack-sign-in>
+Then import the package to auto-register the web components:
 
-<!-- on your /auth/callback route -->
-<authstack-callback redirect="/dashboard"></authstack-callback>
+```ts
+import '@codesensedev/authstack-ui'
+```
+
+Or import only what you need:
+
+```ts
+import { AuthStackSignIn, AuthStackCallback, AuthStackRegister } from '@codesensedev/authstack-ui'
 ```
 
 ## Components
 
-Components render in light DOM — no Shadow DOM. Your CSS framework reaches all internal elements directly. Internal elements use an `ak-` class prefix to avoid conflicts.
+Components render in light DOM — no Shadow DOM. Your CSS framework reaches all internal elements directly. Internal elements use an `authstack-` class prefix to avoid conflicts.
 
 ### `<authstack-sign-in>`
 
-Renders a single provider button. Add one element per provider you want to show; order is yours to control.
+Renders a sign-in button for each provider listed in `configure({ providers: [...] })`. Place one element where you want the sign-in buttons to appear — it renders all configured providers.
 
 ```html
-<authstack-sign-in provider="google"></authstack-sign-in>
-<authstack-sign-in provider="microsoft"></authstack-sign-in>
-<authstack-sign-in provider="github"></authstack-sign-in>
-```
-
-| Attribute | Values | Description |
-|-----------|--------|-------------|
-| `provider` | `google` `microsoft` `github` | Which OAuth provider to initiate |
-
-### `<authstack-callback>`
-
-Place this on the route your OAuth provider redirects back to. Handles the nonce exchange, stores tokens, and navigates to `redirect` on success. Shows a spinner while processing; shows an error state on failure.
-
-```html
-<authstack-callback redirect="/dashboard"></authstack-callback>
+<authstack-sign-in></authstack-sign-in>
 ```
 
 | Attribute | Description |
 |-----------|-------------|
-| `redirect` | Fallback path to navigate to after successful auth. Overridden by `redirectUrl` returned from the backend. |
+| `no-redirect` | Disable the automatic redirect-if-signed-in check on mount |
 
-## State management
+### `<authstack-callback>`
 
-### Redux (opt-in)
+Place this on the route your OAuth provider redirects back to. Handles the nonce exchange, stores tokens, and navigates to `config.redirects.signedIn` on success. Redirects new users to `config.redirects.register` with `?state=` appended. Shows a spinner while processing, an error state on failure.
 
-Add the auth reducer to your store:
+```html
+<authstack-callback></authstack-callback>
+```
+
+### `<authstack-register>`
+
+Renders the registration form for new users. Reads the registration nonce from the URL `?state=` param, shows the verified email pre-filled, and submits via `POST /register`. Navigates to `config.redirects.registered` on success.
+
+```html
+<authstack-register></authstack-register>
+```
+
+| Attribute | Description |
+|-----------|-------------|
+| `no-redirect` | Disable the automatic redirect-if-signed-in check on mount |
+
+## Auth manager
+
+For advanced usage — subscribing to auth state changes, making authenticated requests, or building custom flows — use `authManager` directly.
 
 ```ts
-import { configureStore } from '@reduxjs/toolkit'
-import { authReducer } from '@codesense/authstack-ui'
+import { authManager } from '@codesensedev/authstack-ui'
 
-const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    // ...your reducers
-  },
+// Subscribe to auth state changes
+authManager.addEventListener('change', () => {
+  console.log(authManager.isAuthenticated, authManager.user)
 })
+
+// Manually refresh the session (e.g. on MPA page load)
+await authManager.refreshTokens()
+
+// Sign out
+await authManager.logout()
 ```
 
-Available actions and thunks:
+### Properties
 
-```ts
-import {
-  configureAuth,     // set apiBase and options
-  clearAuth,         // clear local auth state
-  setTokens,         // manually set access/refresh tokens
-  exchangeNonce,     // exchange a one-time state token for tokens
-  refreshTokens,     // rotate the refresh token
-  logout,            // revoke session and clear state
-} from '@codesense/authstack-ui'
-```
+| Property | Type | Description |
+|----------|------|-------------|
+| `user` | `AuthUser \| null` | Parsed JWT claims — for display only, not for authorization |
+| `accessToken` | `string \| null` | Raw access token string |
+| `isAuthenticated` | `boolean` | True when status is `'authenticated'` |
+| `status` | `'idle' \| 'pending' \| 'authenticated' \| 'error'` | Current auth state |
+| `error` | `string \| null` | Last error message |
 
-Selectors:
+### Methods
 
-```ts
-import type { AuthState } from '@codesense/authstack-ui'
+| Method | Description |
+|--------|-------------|
+| `exchangeNonce(nonce)` | Exchange a one-time nonce for tokens or registration info |
+| `refreshTokens()` | Rotate the session via `POST /refresh` |
+| `logout()` | Revoke the session via `POST /logout` |
+| `register(state, displayName)` | Complete new-user registration via `POST /register` |
+| `getRegistrationInfo(state)` | Fetch email/displayName for a pending registration nonce |
+| `setTokens(tokenPair)` | Set tokens directly (e.g. after a custom exchange) |
+| `clearAuth()` | Clear auth state without a network call |
+| `restoreSession(tokens)` | Restore tokens from persistent storage (MPA mode) |
 
-const accessToken = (state: RootState) => state.auth.accessToken
-const isAuthenticated = (state: RootState) => state.auth.accessToken !== null
-```
-
-### Authenticated API calls (RTK Query)
-
-```ts
-import { createAuthenticatedBaseQuery } from '@codesense/authstack-ui'
-import { createApi } from '@reduxjs/toolkit/query/react'
-
-const api = createApi({
-  baseQuery: createAuthenticatedBaseQuery('https://your-api.example.com'),
-  endpoints: (builder) => ({
-    getProfile: builder.query<Profile, void>({ query: () => '/me' }),
-  }),
-})
-```
-
-The base query attaches the access token automatically and handles 401 responses by attempting a token refresh before retrying.
-
-### Without Redux
-
-Call the underlying async functions directly:
-
-```ts
-import { exchangeNonce, refreshTokens, logout } from '@codesense/authstack-ui'
-
-const result = await exchangeNonce(stateParam)
-if (result.redirectUrl) window.location.href = result.redirectUrl
-
-await refreshTokens()
-await logout()
-```
+`authManager` is an `EventTarget` — it dispatches a `change` event whenever auth state updates.
 
 ## Token strategy
 
-- **Access token** — held in memory only, never written to localStorage or sessionStorage
-- **Refresh token** — HttpOnly cookie (recommended) or in-memory
+- **Access token** — held in memory only; never written to localStorage or sessionStorage
+- **Refresh token** — HttpOnly cookie set by the server (`SameSite=Lax; Secure; Path={prefix}/`)
 
-Set `cookieRefresh: true` in `configureAuth` when the backend is configured with `UseRefreshCookies: true`. In cookie mode the browser attaches the refresh cookie automatically; in non-cookie mode the SDK sends it in the request body. Both sides must match — there is no auto-detection.
+When the backend is configured with `UseAccessTokenCookie: true`, the access token is also issued as an HttpOnly cookie and the response body contains `{ accessTokenInCookie: true }`. Both sides must match — there is no auto-detection.
+
+### MPA mode
+
+In multi-page-app mode, the in-memory access token is lost on every page navigation. Two options:
+
+1. Set `UseAccessTokenCookie: true` in the backend — the access token survives navigations as a cookie.
+2. Call `authManager.refreshTokens()` on every page load — the HttpOnly refresh cookie is sent automatically by the browser and a new access token is returned in the response body.
+
+## UMD / plain HTML
+
+The package ships a UMD bundle for use without a bundler. The bundle registers the components and exposes `window.AuthStack`:
+
+```html
+<script src="/path/to/authstack-ui.umd.js"></script>
+<script>
+  AuthStack.configure({ apiBase: '...', mode: 'mpa', redirects: { ... }, providers: [...] })
+</script>
+<authstack-sign-in></authstack-sign-in>
+```
 
 ## License
 
