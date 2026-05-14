@@ -1,0 +1,58 @@
+{
+    "name": "@codesense/authstack-ui",
+    "version": "0.0.0",
+    "description": "Lit web components and state management for AuthStack. Framework-agnostic — works with any backend that implements the AuthStack endpoint contract.",
+    "type": "module",
+    "main": "./dist/esm/index.js",
+    "module": "./dist/esm/index.js",
+    "types": "./dist/esm/index.d.ts",
+    "exports": {
+        ".": {
+            "import": "./dist/esm/index.js",
+            "types": "./dist/esm/index.d.ts"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "publishConfig": {
+        "registry": "https://npm.pkg.github.com/",
+        "access": "public"
+    },
+    "scripts": {
+        "build": "node -e \"fs=require('fs');fs.rmSync('dist',{recursive:true,force:true})\" && rollup -c",
+        "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/esm",
+        "dev": "rollup -c --watch",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "test:components": "wtr \"src/components/**/*.test.ts\" --node-resolve --playwright --browsers chromium",
+        "typecheck": "tsc --noEmit",
+        "lint": "eslint src"
+    },
+    "keywords": [
+        "oauth",
+        "lit",
+        "redux",
+        "web-components",
+        "auth"
+    ],
+    "peerDependencies": {
+        "@reduxjs/toolkit": ">=2.0.0",
+        "lit": ">=3.0.0"
+    },
+    "devDependencies": {
+        "@open-wc/testing": "^4.0.0",
+        "@reduxjs/toolkit": "^2.3.0",
+        "@rollup/plugin-node-resolve": "^15.0.0",
+        "@rollup/plugin-typescript": "^11.0.0",
+        "@web/test-runner": "^0.19.0",
+        "@web/test-runner-playwright": "^0.11.0",
+        "jsdom": "^29.1.1",
+        "lit": "^3.2.0",
+        "rollup": "^4.0.0",
+        "rollup-plugin-dts": "^6.0.0",
+        "tslib": "^2.6.0",
+        "typescript": "^5.4.0",
+        "vitest": "^1.6.0"
+    }
+}
