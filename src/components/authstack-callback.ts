@@ -39,6 +39,11 @@ export class AuthStackCallback extends LitElement
                 return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('nonce');
             })();
 
+        // Strip the nonce from the URL as early as possible to limit its exposure window.
+        // The nonce is still briefly visible in browser history and any analytics fired
+        // before connectedCallback runs (e.g. page-view beacons), but it cannot be
+        // replayed: the server marks it consumed on the first /exchange call, so any
+        // observer who captures the URL only sees a one-time token that is already spent.
         if (window.location.search.includes('nonce='))
         {
             const params = new URLSearchParams(window.location.search);

@@ -8,5 +8,5 @@ export { AuthStack, configure, signOut, getConfig } from './config.js';
 export type { AuthStackConfig, ProviderConfig } from './config.js';
 
 // Auth manager — for advanced usage (token events, refresh, logout)
-export { authManager } from './auth-manager.js';
+export { authManager, createAuthenticatedFetch } from './auth-manager.js';
 export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult } from './auth-manager.js';

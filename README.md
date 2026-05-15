@@ -136,6 +136,28 @@ await authManager.logout()
 
 `authManager` is an `EventTarget` — it dispatches a `change` event whenever auth state updates.
 
+## Authenticated fetch
+
+`createAuthenticatedFetch` returns a `fetch`-compatible wrapper that attaches the current access token as a `Bearer` header and silently refreshes it on a 401 response, then retries the request once. Use this instead of bare `fetch` for all authenticated API calls.
+
+```ts
+import { createAuthenticatedFetch } from '@codesensedev/authstack-ui'
+
+const apiFetch = createAuthenticatedFetch()
+
+const res = await apiFetch('/api/protected-resource')
+```
+
+If the refresh itself fails (session expired, network error), the original 401 response is returned so callers can redirect to sign-in consistently.
+
+```ts
+const res = await apiFetch('/api/me')
+if (res.status === 401) {
+  // session is gone — redirect to sign-in
+  navigate('/', config.mode)
+}
+```
+
 ## Token strategy
 
 - **Access token** — held in memory only; never written to localStorage or sessionStorage

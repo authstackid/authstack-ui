@@ -20,7 +20,7 @@
         "access": "public"
     },
     "scripts": {
-        "build": "node -e \"fs=require('fs');fs.rmSync('dist',{recursive:true,force:true})\" && rollup -c",
+        "build": "node scripts/clean.js && rollup -c",
         "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/esm",
         "dev": "rollup -c --watch",
         "test": "vitest run",
