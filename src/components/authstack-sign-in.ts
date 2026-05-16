@@ -2,6 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn } from '../config.js';
+import { authManager } from '../auth-manager.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
     google: html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
@@ -37,7 +38,9 @@ export class AuthStackSignIn extends LitElement
     {
         if (!e.persisted) return;
         this._loadingProvider = null;
-        if (!this.noRedirect) redirectIfSignedIn();
+        // config.js refreshes tokens on persisted pageshow (its listener runs first),
+        // so authManager.ready reflects the refreshed state by the time we check.
+        if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
     };
 
     override createRenderRoot(): HTMLElement
@@ -48,7 +51,9 @@ export class AuthStackSignIn extends LitElement
     override connectedCallback(): void
     {
         super.connectedCallback();
-        if (!this.noRedirect) redirectIfSignedIn();
+        // Redirect only after the silent refresh settles — checking synchronously
+        // always sees no token because auth state is established asynchronously.
+        if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
         window.addEventListener('pageshow', this._onPageShow);
     }
 
@@ -81,9 +86,9 @@ export class AuthStackSignIn extends LitElement
             `;
         }
 
-        return html`${config.providers.map(p =>
+        return html`${config.signInItems.map(p =>
         {
-            if (p.type === 'divider')
+            if ('type' in p)
             {
                 return p.label
                     ? html`<div class="authstack-sign-in__divider"><span>${p.label}</span></div>`

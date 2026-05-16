@@ -36,7 +36,7 @@ configure({
     registered: '/dashboard',   // after registration completes
     signedOut:  '/',            // optional — after sign out
   },
-  providers: [
+  signInItems: [
     { id: 'google',    label: 'Sign in with Google' },
     { id: 'github',    label: 'Sign in with GitHub' },
     { id: 'microsoft', label: 'Sign in with Microsoft' },
@@ -62,7 +62,7 @@ Components render in light DOM — no Shadow DOM. Your CSS framework reaches all
 
 ### `<authstack-sign-in>`
 
-Renders a sign-in button for each provider listed in `configure({ providers: [...] })`. Place one element where you want the sign-in buttons to appear — it renders all configured providers.
+Renders a sign-in button for each provider listed in `configure({ signInItems: [...] })`. Place one element where you want the sign-in buttons to appear — it renders all configured providers.
 
 ```html
 <authstack-sign-in></authstack-sign-in>
@@ -179,7 +179,7 @@ The package ships a UMD bundle for use without a bundler. The bundle registers t
 ```html
 <script src="/path/to/authstack-ui.umd.js"></script>
 <script>
-  AuthStack.configure({ apiBase: '...', mode: 'mpa', redirects: { ... }, providers: [...] })
+  AuthStack.configure({ apiBase: '...', mode: 'mpa', redirects: { ... }, signInItems: [...] })
 </script>
 <authstack-sign-in></authstack-sign-in>
 ```

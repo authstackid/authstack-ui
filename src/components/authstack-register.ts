@@ -157,10 +157,16 @@ export class AuthStackRegister extends LitElement
 
         const isSubmitting = this._status === 'submitting';
 
+        // Resolve labels from registerItems config, falling back to the built-in defaults
+        const items      = getConfig()?.registerItems;
+        const labelEmail  = items?.find(i => i.id === 'email' )?.label ?? 'Email';
+        const labelName   = items?.find(i => i.id === 'name'  )?.label ?? 'Display name';
+        const labelSubmit = items?.find(i => i.id === 'submit')?.label ?? 'Create account';
+
         return html`
             <form class="authstack-register" @submit=${this.handleSubmit} novalidate>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-email">Email</label>
+                    <label class="authstack-register__label" for="authstack-register-email">${labelEmail}</label>
                     <input
                         id="authstack-register-email"
                         class="authstack-register__input authstack-register__input--email"
@@ -170,7 +176,7 @@ export class AuthStackRegister extends LitElement
                         aria-readonly="true" />
                 </div>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-name">Display name</label>
+                    <label class="authstack-register__label" for="authstack-register-name">${labelName}</label>
                     <input
                         id="authstack-register-name"
                         class="authstack-register__input authstack-register__input--name"
@@ -190,7 +196,7 @@ export class AuthStackRegister extends LitElement
                     ${isSubmitting
                         ? html`<span class="authstack-register__spinner" aria-hidden="true"></span>`
                         : nothing}
-                    Create account
+                    ${labelSubmit}
                 </button>
             </form>
         `;

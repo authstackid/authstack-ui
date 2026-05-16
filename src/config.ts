@@ -3,7 +3,6 @@ import { navigate } from './navigate.js';
 
 export interface ProviderConfig {
     id:    string;
-    type:  'oauth' | 'oidc' | 'magic-link' | 'saml';
     label: string;
     icon?: string | false;
 }
@@ -12,6 +11,12 @@ export interface ProviderConfig {
 export interface DividerConfig {
     type:   'divider';
     label?: string;
+}
+
+// Mirrors signInItems: id selects the field/button, label overrides its text
+export interface RegisterItemConfig {
+    id:    'email' | 'name' | 'submit';
+    label: string;
 }
 
 export interface AuthStackConfig {
@@ -23,7 +28,8 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    providers: (ProviderConfig | DividerConfig)[];
+    signInItems:    (ProviderConfig | DividerConfig)[];
+    registerItems?: RegisterItemConfig[];
 }
 
 type ResolvedConfig = AuthStackConfig & { mode: 'spa' | 'hash' | 'mpa' };
