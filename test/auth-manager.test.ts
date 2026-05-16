@@ -12,7 +12,7 @@ function makeManager(apiBase = 'https://api.example.com/api/v1/auth')
 
 describe('configure', () =>
 {
-    it('strips trailing slash from apiBase', async () =>
+    it('strips trailing slash from baseUrl', async () =>
     {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
@@ -30,10 +30,10 @@ describe('configure', () =>
         vi.restoreAllMocks();
     });
 
-    it('accepts an object with apiBase', () =>
+    it('accepts an object with baseUrl', () =>
     {
         const manager = new AuthManager();
-        manager.configure({ apiBase: 'https://api.example.com' });
+        manager.configure({ baseUrl: 'https://api.example.com' });
         expect(manager.status).toBe('idle');
     });
 });
@@ -230,6 +230,64 @@ describe('logout', () =>
             'https://api.example.com/api/v1/auth/logout',
             expect.objectContaining({ method: 'POST', credentials: 'include' }),
         );
+    });
+});
+
+// ── ready ─────────────────────────────────────────────────────────────────────
+
+describe('ready', () =>
+{
+    beforeEach(() => vi.restoreAllMocks());
+
+    it('resolves after a successful refresh', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ accessToken: 'at' }),
+        }));
+
+        const manager = makeManager();
+        manager.refreshTokens().catch(() => {});
+        await expect(manager.ready).resolves.toBeUndefined();
+    });
+
+    it('still resolves when refresh fails — never rejects', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: false,
+            status: 401,
+            json: async () => ({}),
+        }));
+
+        const manager = makeManager();
+        manager.refreshTokens().catch(() => {});
+        // .ready must resolve even when the refresh itself rejects
+        await expect(manager.ready).resolves.toBeUndefined();
+    });
+
+    it('is immediately resolved before any refresh is called', async () =>
+    {
+        const manager = makeManager();
+        await expect(manager.ready).resolves.toBeUndefined();
+    });
+
+    it('updates to track the most recent refreshTokens() call', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ accessToken: 'at' }),
+        }));
+
+        const manager = makeManager();
+        manager.refreshTokens().catch(() => {});
+        const first = manager.ready;
+
+        manager.refreshTokens().catch(() => {});
+        const second = manager.ready;
+
+        // Each call produces a new promise
+        expect(second).not.toBe(first);
+        await second;
     });
 });
 

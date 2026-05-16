@@ -20,7 +20,7 @@ export interface TokenPair {
 
 export interface RegistrationInfo {
     email: string;
-    displayName?: string;
+    name?: string;
 }
 
 export type ExchangeResult =
@@ -28,7 +28,7 @@ export type ExchangeResult =
     | { status: 'registration_required'; info: RegistrationInfo; state: string };
 
 interface AuthManagerConfig {
-    apiBase: string;
+    baseUrl: string;
 }
 
 // ── AuthManager ───────────────────────────────────────────────────────────────
@@ -41,7 +41,11 @@ export class AuthManager extends EventTarget
         accessTokenInCookie: false,
         error: null,
     };
-    private _apiBase = '';
+    private _baseUrl = '';
+    // Resolves when the most recent refreshTokens() call settles (success or failure).
+    // Never rejects — consumers use .then(checkAuth) without needing .catch().
+    // Initialized to a resolved promise so pages that never call refresh don't hang.
+    private _ready: Promise<void> = Promise.resolve();
 
     // display only — server is the source of truth for authorization;
     // never gate access decisions on the client-side JWT payload.
@@ -68,9 +72,19 @@ export class AuthManager extends EventTarget
     get error(): string | null { return this._state.error; }
     get state(): Readonly<AuthState> { return { ...this._state }; }
 
+    /**
+     * Resolves when the most recent refreshTokens() call settles.
+     * Use this on MPA pages to wait for session hydration before reading auth state —
+     * calling getUser() synchronously races the async refresh and always sees no token.
+     *
+     * @example
+     *   authManager.ready.then(() => { if (!getUser()) navigate('/'); });
+     */
+    get ready(): Promise<void> { return this._ready; }
+
     configure(config: string | AuthManagerConfig): void
     {
-        this._apiBase = (typeof config === 'string' ? config : config.apiBase).replace(/\/$/, '');
+        this._baseUrl = (typeof config === 'string' ? config : config.baseUrl).replace(/\/$/, '');
     }
 
     /** Clears auth state without a network call. */
@@ -95,7 +109,7 @@ export class AuthManager extends EventTarget
 
     /**
      * Exchanges a one-time nonce (from the /auth/callback URL) for tokens or registration info.
-     * Calls GET {apiBase}/exchange?state=<nonce>.
+     * Calls GET {baseUrl}/exchange?state=<nonce>.
      * Returns { status: 'ok' } on successful sign-in, or { status: 'registration_required', ... }
      * when the user has not yet registered. Throws on network/server failure.
      */
@@ -103,7 +117,7 @@ export class AuthManager extends EventTarget
     {
         this._update({ ...this._state, status: 'pending', error: null });
 
-        const url = `${this._apiBase}/exchange?state=${encodeURIComponent(nonce)}`;
+        const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(nonce)}`;
         const res = await fetch(url, { credentials: 'include' });
 
         if (!res.ok)
@@ -114,12 +128,12 @@ export class AuthManager extends EventTarget
             throw new Error(message);
         }
 
-        const data = await res.json() as { status: string; accessToken?: string; accessTokenInCookie?: boolean; email?: string; displayName?: string };
+        const data = await res.json() as { status: string; accessToken?: string; accessTokenInCookie?: boolean; email?: string; name?: string };
 
         if (data.status === 'registration_required')
         {
             this._update({ ...this._state, status: 'idle', error: null });
-            return { status: 'registration_required', info: { email: data.email!, displayName: data.displayName }, state: nonce };
+            return { status: 'registration_required', info: { email: data.email!, name: data.name }, state: nonce };
         }
 
         if (data.accessTokenInCookie)
@@ -131,12 +145,12 @@ export class AuthManager extends EventTarget
 
     /**
      * Fetches registration info for a pending state nonce.
-     * Calls GET {apiBase}/exchange?state=<nonce> and expects registration_required status.
+     * Calls GET {baseUrl}/exchange?state=<nonce> and expects registration_required status.
      * Throws if the state has expired or is not in a registration_required state.
      */
     async getRegistrationInfo(state: string): Promise<RegistrationInfo>
     {
-        const url = `${this._apiBase}/exchange?state=${encodeURIComponent(state)}`;
+        const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(state)}`;
         const res = await fetch(url, { credentials: 'include' });
 
         if (!res.ok)
@@ -145,24 +159,27 @@ export class AuthManager extends EventTarget
             throw new Error(body.message ?? `Exchange failed (${res.status})`);
         }
 
-        const data = await res.json() as { status: string; email?: string; displayName?: string };
-        if (data.status !== 'registration_required' || !data.email)
-            throw new Error('Registration state not found or already used.');
+        const data = await res.json() as { status: string; email?: string; name?: string };
+        if (data.status !== 'registration_required')
+            throw new Error('Registration state not found or expired.');
+        // email is absent when the page was refreshed — the server only reveals it once.
+        if (!data.email)
+            throw new Error('Registration page was refreshed. Please sign in again to continue.');
 
-        return { email: data.email, displayName: data.displayName };
+        return { email: data.email, name: data.name };
     }
 
     /**
-     * Submits the registration form. Calls POST {apiBase}/register with { state, displayName }.
+     * Submits the registration form. Calls POST {baseUrl}/register with { state, name }.
      * Sets auth tokens on success. Throws on failure.
      */
-    async register(state: string, displayName: string): Promise<void>
+    async register(state: string, name: string): Promise<void>
     {
-        const res = await fetch(`${this._apiBase}/register`, {
+        const res = await fetch(`${this._baseUrl}/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
-            body: JSON.stringify({ state, displayName }),
+            body: JSON.stringify({ state, name }),
         });
 
         if (!res.ok)
@@ -179,12 +196,25 @@ export class AuthManager extends EventTarget
     }
 
     /**
-     * Rotates the session. Calls POST {apiBase}/refresh — the HttpOnly session cookie
+     * Rotates the session. Calls POST {baseUrl}/refresh — the HttpOnly session cookie
      * is sent automatically by the browser. Throws on failure.
+     *
+     * Also updates `ready` so MPA pages can await session hydration without coordinating
+     * their own promise — just call refreshTokens() on page load and check authManager.ready.
      */
-    async refreshTokens(): Promise<void>
+    refreshTokens(): Promise<void>
     {
-        const res = await fetch(`${this._apiBase}/refresh`, {
+        const op = this._doRefresh();
+        // Store a non-rejecting mirror so .ready consumers never need .catch().
+        // _ready is set synchronously before the first await, so callers that check
+        // .ready immediately after calling refreshTokens() see the pending operation.
+        this._ready = op.then(() => {}, () => {});
+        return op;
+    }
+
+    private async _doRefresh(): Promise<void>
+    {
+        const res = await fetch(`${this._baseUrl}/refresh`, {
             method: 'POST',
             credentials: 'include',
         });
@@ -205,7 +235,7 @@ export class AuthManager extends EventTarget
     }
 
     /**
-     * Revokes the current session. Calls POST {apiBase}/logout — the HttpOnly session
+     * Revokes the current session. Calls POST {baseUrl}/logout — the HttpOnly session
      * cookie is sent automatically and cleared by the server response.
      * Always clears local state regardless of server response.
      */
@@ -213,7 +243,7 @@ export class AuthManager extends EventTarget
     {
         try
         {
-            await fetch(`${this._apiBase}/logout`, {
+            await fetch(`${this._baseUrl}/logout`, {
                 method: 'POST',
                 credentials: 'include',
             });

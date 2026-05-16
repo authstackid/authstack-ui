@@ -28,7 +28,7 @@ Call `configure()` once during app init, then place the components on the approp
 import { configure } from '@codesensedev/authstack-ui'
 
 configure({
-  apiBase: 'https://your-api.example.com/api/v1/auth',
+  apiBase: 'https://your-api.example.com/authstack',
   mode: 'spa',     // 'spa' (History API), 'hash', or 'mpa' (full page reloads)
   redirects: {
     signedIn:   '/dashboard',   // after successful sign in
@@ -128,8 +128,8 @@ await authManager.logout()
 | `exchangeNonce(nonce)` | Exchange a one-time nonce for tokens or registration info |
 | `refreshTokens()` | Rotate the session via `POST /refresh` |
 | `logout()` | Revoke the session via `POST /logout` |
-| `register(state, displayName)` | Complete new-user registration via `POST /register` |
-| `getRegistrationInfo(state)` | Fetch email/displayName for a pending registration nonce |
+| `register(state, name)` | Complete new-user registration via `POST /register` |
+| `getRegistrationInfo(state)` | Fetch email/name for a pending registration nonce |
 | `setTokens(tokenPair)` | Set tokens directly (e.g. after a custom exchange) |
 | `clearAuth()` | Clear auth state without a network call |
 | `restoreSession(tokens)` | Restore tokens from persistent storage (MPA mode) |

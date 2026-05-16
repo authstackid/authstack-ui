@@ -1,8 +1,10 @@
 import { fixture, expect, html, elementUpdated } from '@open-wc/testing';
 import '../../src/components/authstack-sign-in.js';
 import '../../src/components/authstack-callback.js';
+import '../../src/components/authstack-register.js';
 import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import type { AuthStackCallback } from '../../src/components/authstack-callback.js';
+import type { AuthStackRegister } from '../../src/components/authstack-register.js';
 import { authManager } from '../../src/auth-manager.js';
 
 // ── <authstack-sign-in> ───────────────────────────────────────────────────────
@@ -174,5 +176,63 @@ describe('<authstack-callback>', () =>
         const errorEl = el.querySelector('.ak-callback--error');
         expect(errorEl).to.exist;
         expect(errorEl?.textContent).to.include('State token not found or expired.');
+    });
+
+    it('stores registration info in sessionStorage when registration_required', async () =>
+    {
+        setup();
+        Object.defineProperty(window, 'location', {
+            value: { ...window.location, hash: '', pathname: '/', search: '?nonce=reg-nonce-42' },
+            writable: true,
+        });
+        window.fetch = async () => new Response(
+            JSON.stringify({ status: 'registration_required', email: 'user@example.com', name: 'Test User' }),
+            { status: 200 }
+        );
+
+        await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+        await elementUpdated(document.body);
+
+        // Callback must seed sessionStorage so the register page can pick up email+name
+        // without making a second /exchange call (the server only returns email once).
+        const stored = sessionStorage.getItem('authstack_reg:reg-nonce-42');
+        expect(stored).to.not.be.null;
+        const info = JSON.parse(stored!);
+        expect(info.email).to.equal('user@example.com');
+        expect(info.name).to.equal('Test User');
+
+        sessionStorage.removeItem('authstack_reg:reg-nonce-42');
+    });
+});
+
+// ── <authstack-register> ──────────────────────────────────────────────────────
+
+describe('<authstack-register>', () =>
+{
+    function setup()
+    {
+        authManager.configure('https://api.example.com/api/v1/auth');
+        authManager.clearAuth();
+        Object.defineProperty(window, 'location', {
+            value: { ...window.location, hash: '', pathname: '/register', search: '?state=reg-nonce-99' },
+            writable: true,
+        });
+    }
+
+    it('uses sessionStorage cache when present and does not call /exchange', async () =>
+    {
+        setup();
+        sessionStorage.setItem('authstack_reg:reg-nonce-99', JSON.stringify({ email: 'a@b.com', name: 'Alice' }));
+        let fetchCalled = false;
+        window.fetch = async () => { fetchCalled = true; return new Response('{}', { status: 200 }); };
+
+        const el = await fixture<AuthStackRegister>(html`<authstack-register no-redirect></authstack-register>`);
+        await elementUpdated(el);
+
+        expect(fetchCalled).to.be.false;
+        const emailInput = el.querySelector<HTMLInputElement>('#authstack-register-email');
+        expect(emailInput?.value).to.equal('a@b.com');
+        // Cache must be consumed so a page refresh triggers the fallback path
+        expect(sessionStorage.getItem('authstack_reg:reg-nonce-99')).to.be.null;
     });
 });

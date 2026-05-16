@@ -3,12 +3,19 @@ import { navigate } from './navigate.js';
 
 export interface ProviderConfig {
     id:    string;
+    type:  'oauth' | 'oidc' | 'magic-link' | 'saml';
     label: string;
     icon?: string | false;
 }
 
+// Purely a rendering hint — ignored by auth logic
+export interface DividerConfig {
+    type:   'divider';
+    label?: string;
+}
+
 export interface AuthStackConfig {
-    apiBase:   string;
+    baseUrl:   string;
     mode?:     'spa' | 'hash' | 'mpa';
     redirects: {
         signedIn:   string;
@@ -16,7 +23,7 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    providers: ProviderConfig[];
+    providers: (ProviderConfig | DividerConfig)[];
 }
 
 type ResolvedConfig = AuthStackConfig & { mode: 'spa' | 'hash' | 'mpa' };
@@ -27,10 +34,10 @@ export function configure(config: AuthStackConfig): void
 {
     _config = {
         ...config,
-        apiBase: config.apiBase.replace(/\/$/, ''),
+        baseUrl: config.baseUrl.replace(/\/$/, ''),
         mode: config.mode ?? 'spa',
     };
-    authManager.configure({ apiBase: _config.apiBase });
+    authManager.configure({ baseUrl: _config.baseUrl });
 }
 
 export function getConfig(): ResolvedConfig | null

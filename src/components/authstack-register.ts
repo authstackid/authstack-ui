@@ -1,6 +1,6 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { authManager } from '../auth-manager.js';
+import { authManager, type RegistrationInfo } from '../auth-manager.js';
 import { getConfig, redirectIfSignedIn } from '../config.js';
 import { navigate } from '../navigate.js';
 
@@ -74,11 +74,29 @@ export class AuthStackRegister extends LitElement
 
         this._state = nonce;
 
+        // authstack-callback stores email+name here before navigating — the server only
+        // returns them on the first /exchange call, so we consume the cache instead of
+        // making a second call that would come back with no email.
+        const cached = sessionStorage.getItem(`authstack_reg:${nonce}`);
+        sessionStorage.removeItem(`authstack_reg:${nonce}`);
+        if (cached)
+        {
+            try
+            {
+                const info = JSON.parse(cached) as RegistrationInfo;
+                this._email = info.email;
+                this._displayName = info.name ?? '';
+                this._status = 'ready';
+                return;
+            }
+            catch { /* malformed entry — fall through to server call */ }
+        }
+
         try
         {
             const info = await authManager.getRegistrationInfo(nonce);
             this._email = info.email;
-            this._displayName = info.displayName ?? '';
+            this._displayName = info.name ?? '';
             this._status = 'ready';
         }
         catch (err)

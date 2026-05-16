@@ -25,7 +25,7 @@
         "dev": "rollup -c --watch",
         "test": "vitest run",
         "test:watch": "vitest",
-        "test:components": "wtr \"src/components/**/*.test.ts\" --node-resolve --playwright --browsers chromium",
+        "test:components": "wtr \"test/components/**/*.test.ts\" --node-resolve --playwright --browsers chromium",
         "typecheck": "tsc --noEmit",
         "lint": "eslint src"
     },

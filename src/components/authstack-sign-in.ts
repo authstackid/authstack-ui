@@ -64,7 +64,7 @@ export class AuthStackSignIn extends LitElement
         if (!config || this._loadingProvider !== null) return;
 
         this._loadingProvider = providerId;
-        window.location.href = `${config.apiBase}/login?provider=${encodeURIComponent(providerId)}`;
+        window.location.href = `${config.baseUrl}/oauth/login?provider=${encodeURIComponent(providerId)}`;
     }
 
     override render()
@@ -83,6 +83,13 @@ export class AuthStackSignIn extends LitElement
 
         return html`${config.providers.map(p =>
         {
+            if (p.type === 'divider')
+            {
+                return p.label
+                    ? html`<div class="authstack-sign-in__divider"><span>${p.label}</span></div>`
+                    : html`<hr class="authstack-sign-in__divider">`;
+            }
+
             const isLoading = this._loadingProvider === p.id;
             const isDisabled = this._loadingProvider !== null;
 

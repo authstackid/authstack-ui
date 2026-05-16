@@ -69,6 +69,10 @@ export class AuthStackCallback extends LitElement
 
             if (result.status === 'registration_required')
             {
+                // The server only returns email+name once — hand them to the register page via
+                // sessionStorage so it doesn't need to call /exchange again (which would find
+                // no email and throw). The register component consumes and deletes this entry.
+                sessionStorage.setItem(`authstack_reg:${nonce}`, JSON.stringify(result.info));
                 const regBase = config.redirects.register;
                 const regPath = regBase.includes('?')
                     ? `${regBase}&state=${encodeURIComponent(nonce)}`
