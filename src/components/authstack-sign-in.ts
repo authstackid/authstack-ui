@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { getConfig, redirectIfSignedIn } from '../config.js';
+import { getConfig, redirectIfSignedIn, type MagicLinkConfig } from '../config.js';
 import { authManager } from '../auth-manager.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
@@ -33,6 +33,9 @@ export class AuthStackSignIn extends LitElement
 {
     @property({ type: Boolean, attribute: 'no-redirect' }) accessor noRedirect = false;
     @state() private accessor _loadingProvider: string | null = null;
+    @state() private accessor _mlEmail: string = '';
+    @state() private accessor _mlStatus: 'idle' | 'submitting' | 'sent' = 'idle';
+    @state() private accessor _mlError: string | null = null;
 
     private _onPageShow = (e: PageTransitionEvent): void =>
     {
@@ -72,6 +75,41 @@ export class AuthStackSignIn extends LitElement
         window.location.href = `${config.baseUrl}/oauth/login?provider=${encodeURIComponent(providerId)}`;
     }
 
+    private async handleMagicLinkSubmit(e: Event): Promise<void>
+    {
+        e.preventDefault();
+        const email = this._mlEmail.trim();
+        if (!email) return;
+
+        const config = getConfig();
+        if (!config) return;
+
+        this._mlStatus = 'submitting';
+        this._mlError = null;
+
+        try
+        {
+            const res = await fetch(`${config.baseUrl}/magic-link/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email }),
+            });
+
+            if (!res.ok)
+            {
+                const body = await res.json().catch(() => ({})) as { message?: string };
+                throw new Error(body.message ?? `Request failed (${res.status})`);
+            }
+
+            this._mlStatus = 'sent';
+        }
+        catch (err)
+        {
+            this._mlStatus = 'idle';
+            this._mlError = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+        }
+    }
+
     override render()
     {
         const config = getConfig();
@@ -86,6 +124,9 @@ export class AuthStackSignIn extends LitElement
             `;
         }
 
+        // Any in-flight action (OAuth redirect or magic-link submit) disables all other controls.
+        const anyBusy = this._loadingProvider !== null || this._mlStatus === 'submitting';
+
         return html`${config.signInItems.map(p =>
         {
             if ('type' in p)
@@ -95,16 +136,76 @@ export class AuthStackSignIn extends LitElement
                     : html`<hr class="authstack-sign-in__divider">`;
             }
 
-            const isLoading = this._loadingProvider === p.id;
-            const isDisabled = this._loadingProvider !== null;
+            // Magic-link item — renders as an inline email form rather than a redirect button.
+            if (p.id === 'magic-link')
+            {
+                const ml = p as MagicLinkConfig;
 
-            const hasIcon = p.icon !== false && (typeof p.icon === 'string' || p.id in ICONS);
-            const icon = p.icon === false
+                if (this._mlStatus === 'sent')
+                {
+                    return html`
+                        <div class="authstack-sign-in__ml-sent">
+                            <svg class="authstack-sign-in__ml-sent-icon" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8"/>
+                                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                                <path d="m16 19 2 2 4-4"/>
+                            </svg>
+                            <p class="authstack-sign-in__ml-sent-title">Check your inbox</p>
+                            <p class="authstack-sign-in__ml-sent-body">We sent a sign-in link to <strong>${this._mlEmail}</strong>.</p>
+                            <button
+                                class="authstack-sign-in__ml-retry"
+                                @click=${() => { this._mlStatus = 'idle'; this._mlError = null; }}>
+                                Send again
+                            </button>
+                        </div>
+                    `;
+                }
+
+                const isSubmitting = this._mlStatus === 'submitting';
+
+                return html`
+                    <form class="authstack-sign-in__ml" @submit=${this.handleMagicLinkSubmit} novalidate>
+                        <div class="authstack-sign-in__ml-field">
+                            <label class="authstack-sign-in__ml-label" for="authstack-ml-email">
+                                ${ml.label ?? 'Email'}
+                            </label>
+                            <input
+                                id="authstack-ml-email"
+                                class="authstack-sign-in__ml-input"
+                                type="email"
+                                .value=${this._mlEmail}
+                                @input=${(e: InputEvent) => { this._mlEmail = (e.target as HTMLInputElement).value; }}
+                                ?disabled=${anyBusy}
+                                required
+                                autocomplete="email"
+                                placeholder=${ml.placeholder ?? 'you@example.com'} />
+                        </div>
+                        ${this._mlError ? html`<div class="authstack-sign-in__ml-error" role="alert">${this._mlError}</div>` : nothing}
+                        <button
+                            class="authstack-sign-in__ml-submit"
+                            type="submit"
+                            ?disabled=${anyBusy || !this._mlEmail.trim()}
+                            aria-busy=${isSubmitting ? 'true' : 'false'}>
+                            ${isSubmitting
+                                ? html`<span class="authstack-sign-in__ml-spinner" aria-hidden="true"></span>`
+                                : nothing}
+                            ${ml.submitLabel ?? 'Send sign-in link'}
+                        </button>
+                    </form>
+                `;
+            }
+
+            // OAuth / OIDC / SAML provider — redirect button.
+            const provider = p as import('../config.js').ProviderConfig;
+            const isLoading = this._loadingProvider === provider.id;
+
+            const hasIcon = provider.icon !== false && (typeof provider.icon === 'string' || provider.id in ICONS);
+            const icon = provider.icon === false
                 ? nothing
-                : typeof p.icon === 'string'
-                    ? html`<img class="authstack-sign-in__icon" src=${p.icon} alt="" aria-hidden="true">`
-                    : p.id in ICONS
-                        ? html`<span class="authstack-sign-in__icon" aria-hidden="true">${ICONS[p.id]}</span>`
+                : typeof provider.icon === 'string'
+                    ? html`<img class="authstack-sign-in__icon" src=${provider.icon} alt="" aria-hidden="true">`
+                    : provider.id in ICONS
+                        ? html`<span class="authstack-sign-in__icon" aria-hidden="true">${ICONS[provider.id]}</span>`
                         : nothing;
 
             const spinner = html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>`;
@@ -114,15 +215,15 @@ export class AuthStackSignIn extends LitElement
                     class=${classMap({
                         'authstack-sign-in__btn': true,
                         'authstack-sign-in__btn--loading': isLoading,
-                        'authstack-sign-in__btn--disabled': isDisabled,
+                        'authstack-sign-in__btn--disabled': anyBusy,
                     })}
-                    ?disabled=${isDisabled}
+                    ?disabled=${anyBusy}
                     aria-busy=${isLoading ? 'true' : 'false'}
-                    aria-label=${isLoading ? 'Signing in…' : p.label}
-                    @click=${() => this.handleClick(p.id)}>
+                    aria-label=${isLoading ? 'Signing in…' : provider.label}
+                    @click=${() => this.handleClick(provider.id)}>
                     ${isLoading && hasIcon ? spinner : icon}
                     ${isLoading && !hasIcon ? spinner : nothing}
-                    <span class="authstack-sign-in__label">${p.label}</span>
+                    <span class="authstack-sign-in__label">${provider.label}</span>
                 </button>
             `;
         })}`;

@@ -19,6 +19,15 @@ export interface RegisterItemConfig {
     label: string;
 }
 
+// When added to signInItems, renders as an inline email form instead of a redirect button.
+// label = email input label, placeholder = input placeholder, submitLabel = button text.
+export interface MagicLinkConfig {
+    id:           'magic-link';
+    label?:       string;
+    placeholder?: string;
+    submitLabel?: string;
+}
+
 export interface AuthStackConfig {
     baseUrl:   string;
     mode?:     'spa' | 'hash' | 'mpa';
@@ -28,7 +37,7 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    signInItems:    (ProviderConfig | DividerConfig)[];
+    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig)[];
     registerItems?: RegisterItemConfig[];
 }
 
