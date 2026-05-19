@@ -1,11 +1,11 @@
-# @codesensedev/authstack-ui
+# @authstackid/authstack-ui
 
-Ready-to-use sign-in components for web apps. Pair with Codesense.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft.
+Ready-to-use sign-in components for web apps. Pair with AuthStackId.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft.
 
 ## Installation
 
 ```bash
-npm install @codesensedev/authstack-ui
+npm install @authstackid/authstack-ui
 ```
 
 Peer dependency:
@@ -16,7 +16,7 @@ npm install lit
 
 > **GitHub Packages** — this package is published to GitHub Packages. Add the following to your `.npmrc`:
 > ```
-> @codesensedev:registry=https://npm.pkg.github.com
+> @authstackid:registry=https://npm.pkg.github.com
 > //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 > ```
 
@@ -25,7 +25,7 @@ npm install lit
 Call `configure()` once during app init, then place the components on the appropriate routes:
 
 ```ts
-import { configure } from '@codesensedev/authstack-ui'
+import { configure } from '@authstackid/authstack-ui'
 
 configure({
   apiBase: 'https://your-api.example.com/authstack',
@@ -47,13 +47,13 @@ configure({
 Then import the package to auto-register the web components:
 
 ```ts
-import '@codesensedev/authstack-ui'
+import '@authstackid/authstack-ui'
 ```
 
 Or import only what you need:
 
 ```ts
-import { AuthStackSignIn, AuthStackCallback, AuthStackRegister } from '@codesensedev/authstack-ui'
+import { AuthStackSignIn, AuthStackCallback, AuthStackRegister } from '@authstackid/authstack-ui'
 ```
 
 ## Components
@@ -97,7 +97,7 @@ Renders the registration form for new users. Reads the registration nonce from t
 For advanced usage — subscribing to auth state changes, making authenticated requests, or building custom flows — use `authManager` directly.
 
 ```ts
-import { authManager } from '@codesensedev/authstack-ui'
+import { authManager } from '@authstackid/authstack-ui'
 
 // Subscribe to auth state changes
 authManager.addEventListener('change', () => {
@@ -141,7 +141,7 @@ await authManager.logout()
 `createAuthenticatedFetch` returns a `fetch`-compatible wrapper that attaches the current access token as a `Bearer` header and silently refreshes it on a 401 response, then retries the request once. Use this instead of bare `fetch` for all authenticated API calls.
 
 ```ts
-import { createAuthenticatedFetch } from '@codesensedev/authstack-ui'
+import { createAuthenticatedFetch } from '@authstackid/authstack-ui'
 
 const apiFetch = createAuthenticatedFetch()
 
