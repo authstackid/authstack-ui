@@ -7,6 +7,7 @@ export { AuthStackRegister } from './components/authstack-register.js';
 export { AuthStack, configure, signOut, getConfig } from './config.js';
 export type { AuthStackConfig, ProviderConfig, MagicLinkConfig } from './config.js';
 
-// Auth manager — for advanced usage (token events, refresh, logout)
+// Auth manager — for advanced usage (token events, refresh, logout, license status)
 export { authManager, createAuthenticatedFetch } from './auth-manager.js';
-export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult } from './auth-manager.js';
+// LicenseStatus is exported so apps using the SDK functions without components can render attribution themselves.
+export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult, LicenseStatus } from './auth-manager.js';

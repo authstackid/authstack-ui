@@ -38,7 +38,7 @@ export class AuthStackRegister extends LitElement
             return;
         }
 
-        const nonce = new URLSearchParams(window.location.search).get('state')
+        const urlNonce = new URLSearchParams(window.location.search).get('state')
             ?? (() =>
             {
                 const h = window.location.hash.slice(1);
@@ -66,6 +66,10 @@ export class AuthStackRegister extends LitElement
             }
         }
 
+        // On a page refresh the URL nonce is gone (stripped above on first load).
+        // Fall back to the nonce saved in sessionStorage so the form survives a refresh.
+        const nonce = urlNonce ?? sessionStorage.getItem('authstack_reg_nonce');
+
         if (!nonce)
         {
             navigate(config.redirects.signedOut ?? '/', config.mode);
@@ -73,6 +77,9 @@ export class AuthStackRegister extends LitElement
         }
 
         this._state = nonce;
+
+        // Persist the nonce so a page refresh can recover it.
+        if (urlNonce) sessionStorage.setItem('authstack_reg_nonce', nonce);
 
         // authstack-callback stores email+name here before navigating — the server only
         // returns them on the first /exchange call, so we consume the cache instead of
@@ -86,10 +93,27 @@ export class AuthStackRegister extends LitElement
                 const info = JSON.parse(cached) as RegistrationInfo;
                 this._email = info.email;
                 this._displayName = info.name ?? '';
+                // Persist email+name so a page refresh can restore the form.
+                sessionStorage.setItem('authstack_reg_info', cached);
                 this._status = 'ready';
                 return;
             }
-            catch { /* malformed entry — fall through to server call */ }
+            catch { /* malformed entry — fall through */ }
+        }
+
+        // On a page refresh the one-time cache above is gone; use the persisted copy.
+        const persisted = sessionStorage.getItem('authstack_reg_info');
+        if (persisted)
+        {
+            try
+            {
+                const info = JSON.parse(persisted) as RegistrationInfo;
+                this._email = info.email;
+                this._displayName = info.name ?? '';
+                this._status = 'ready';
+                return;
+            }
+            catch { /* malformed — fall through to server call */ }
         }
 
         try
@@ -97,6 +121,7 @@ export class AuthStackRegister extends LitElement
             const info = await authManager.getRegistrationInfo(nonce);
             this._email = info.email;
             this._displayName = info.name ?? '';
+            sessionStorage.setItem('authstack_reg_info', JSON.stringify(info));
             this._status = 'ready';
         }
         catch (err)
@@ -125,6 +150,8 @@ export class AuthStackRegister extends LitElement
         try
         {
             await authManager.register(this._state, displayName);
+            sessionStorage.removeItem('authstack_reg_nonce');
+            sessionStorage.removeItem('authstack_reg_info');
             navigate(config.redirects.registered, config.mode);
         }
         catch (err)

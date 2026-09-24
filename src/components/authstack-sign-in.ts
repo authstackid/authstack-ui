@@ -1,8 +1,8 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, type MagicLinkConfig } from '../config.js';
-import { authManager } from '../auth-manager.js';
+import { authManager, type LicenseStatus } from '../auth-manager.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
     google: html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
@@ -28,6 +28,79 @@ const ICONS: Record<string, ReturnType<typeof html>> = {
     </svg>`,
 };
 
+// The magic-link item's mark. Deliberately not in ICONS: that map is keyed by provider id and
+// holds third-party brand marks, each carrying its owner's fixed colours. This one is our own
+// control, so it is drawn in currentColor and takes the button's text colour.
+const MAIL_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="4" width="20" height="16" rx="2"/>
+    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+</svg>`;
+
+// The brand mark is inlined rather than loaded by URL, so attribution still renders under a
+// strict img-src CSP and cannot be removed by blocking or stubbing a single asset request.
+const AUTHSTACK_MARK = html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="225.459 222.42 229.082 223.879" aria-hidden="true" focusable="false">
+    <polyline points="241,376 241,296 299,238 381,238 439,296 439,376" fill="none" stroke="#0393cb" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="333.86" y1="340.278" x2="346.14" y2="340.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+    <line x1="315.4" y1="384.278" x2="364.6" y2="384.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+    <line x1="287" y1="428.278" x2="393" y2="428.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+</svg>`;
+
+// These styles live in the shadow root so host-page CSS cannot restyle or hide the credit the way
+// it can the light-DOM controls. The credit is a direct child of the shadow root with no wrapper,
+// so it joins the host element's own layout (its display and gap) as one more item after the
+// slotted controls, and removing it leaves the controls exactly where they were. The mark keeps a
+// fixed brand blue so attribution cannot be themed away, while the words take a softened form of
+// the host's own text colour: that colour is readable on whatever ground the page paints, light or
+// dark, which no single fixed grey can be. Text properties are set explicitly because inherited
+// ones (font, letter-spacing) do cross the shadow boundary.
+const attributionStyles = css`
+    /* Auto inline margins centre the credit whether the host lays its children out as flex, grid
+       or plain blocks, and fit-content keeps the link from spanning the whole row. The top margin
+       adds to the host's gap, so the credit reads as set apart from the sign-in controls rather
+       than as one more entry in their list, and still clears the last control when the host sets
+       no gap. The block padding lifts the link to a 24px target height. */
+    .credit {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        width: fit-content;
+        margin-inline: auto;
+        margin-block-start: 0.5rem;
+        padding-block: 0.25rem;
+        font: 400 0.8125rem/1rem -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        letter-spacing: normal;
+        text-transform: none;
+        /* The fixed grey is only a fallback for browsers without color-mix. */
+        color: #6b7280;
+        color: color-mix(in srgb, currentColor 65%, transparent);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .credit:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+    .credit:focus-visible {
+        outline: 2px solid #0393cb;
+        outline-offset: 2px;
+        border-radius: 2px;
+    }
+
+    .credit__name {
+        font-weight: 600;
+    }
+
+    /* Sized to the credit's line rather than to the controls, so the mark reads as part of the
+       wording. Width follows the 229:224 viewBox so the drawing is never squashed. */
+    .credit svg {
+        flex: none;
+        width: 0.895rem;
+        height: 0.875rem;
+    }
+`;
+
 @customElement('authstack-sign-in')
 export class AuthStackSignIn extends LitElement
 {
@@ -37,6 +110,22 @@ export class AuthStackSignIn extends LitElement
     @state() private accessor _mlStatus: 'idle' | 'submitting' | 'sent' = 'idle';
     @state() private accessor _mlError: string | null = null;
 
+    // Attribution renders into its own shadow root while the controls stay in light DOM for app
+    // CSS. The root is open on purpose: it exists to stop stylesheets hiding the credit, not script,
+    // which could remove the whole element anyway.
+    private readonly _attributionRoot: ShadowRoot;
+    private _license: LicenseStatus | undefined = undefined;
+
+    constructor()
+    {
+        super();
+        this._attributionRoot = this.attachShadow({ mode: 'open' });
+        adoptStyles(this._attributionRoot, [attributionStyles]);
+        // Once a shadow root exists, light-DOM children only show through a slot, so the bare slot
+        // goes in straight away rather than leaving the controls hidden until the license resolves.
+        renderTemplate(this.renderAttribution(), this._attributionRoot);
+    }
+
     private _onPageShow = (e: PageTransitionEvent): void =>
     {
         if (!e.persisted) return;
@@ -44,6 +133,11 @@ export class AuthStackSignIn extends LitElement
         // config.js refreshes tokens on persisted pageshow (its listener runs first),
         // so authManager.ready reflects the refreshed state by the time we check.
         if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
+    };
+
+    private _onLicense = (): void =>
+    {
+        this.applyLicense(authManager.licenseStatus);
     };
 
     override createRenderRoot(): HTMLElement
@@ -58,12 +152,44 @@ export class AuthStackSignIn extends LitElement
         // always sees no token because auth state is established asynchronously.
         if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
         window.addEventListener('pageshow', this._onPageShow);
+
+        authManager.addEventListener('license', this._onLicense);
+        // A status reported before this element mounted fires no further event, so apply it now.
+        this.applyLicense(authManager.licenseStatus);
+        // Without configure() there is no backend to ask; the missing-config message renders instead.
+        // resolveLicenseStatus never rejects, and its result arrives through the license event.
+        if (getConfig()) authManager.resolveLicenseStatus();
     }
 
     override disconnectedCallback(): void
     {
         super.disconnectedCallback();
         window.removeEventListener('pageshow', this._onPageShow);
+        authManager.removeEventListener('license', this._onLicense);
+    }
+
+    private applyLicense(status: LicenseStatus | undefined): void
+    {
+        if (status === this._license) return;
+        this._license = status;
+        renderTemplate(this.renderAttribution(), this._attributionRoot);
+    }
+
+    private renderAttribution(): TemplateResult
+    {
+        // No key and a lapsed key are both unregistered use under the license. An unknown status
+        // renders the plain slot, so licensed sites never flash attribution while the probe runs.
+        if (this._license !== 'unregistered' && this._license !== 'expired')
+        {
+            return html`<slot></slot>`;
+        }
+
+        return html`
+            <slot></slot>
+            <a class="credit" href="https://authstack.id" target="_blank" rel="noopener noreferrer">
+                Powered by ${AUTHSTACK_MARK} <span class="credit__name">AuthStack</span>
+            </a>
+        `;
     }
 
     private handleClick(providerId: string): void
@@ -89,7 +215,7 @@ export class AuthStackSignIn extends LitElement
 
         try
         {
-            const res = await fetch(`${config.baseUrl}/magic-link/request`, {
+            const res = await fetch(`${config.baseUrl}/magic-link/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email }),
@@ -181,15 +307,20 @@ export class AuthStackSignIn extends LitElement
                                 placeholder=${ml.placeholder ?? 'you@example.com'} />
                         </div>
                         ${this._mlError ? html`<div class="authstack-sign-in__ml-error" role="alert">${this._mlError}</div>` : nothing}
+                        <!-- Carries the same __icon / __label pair as the provider buttons so a host
+                             stylesheet can render it as one more option in the list rather than
+                             having to rebuild the internals. The spinner is the shared __spinner,
+                             not an __ml- variant, for the same reason. -->
                         <button
                             class="authstack-sign-in__ml-submit"
                             type="submit"
                             ?disabled=${anyBusy || !this._mlEmail.trim()}
                             aria-busy=${isSubmitting ? 'true' : 'false'}>
                             ${isSubmitting
-                                ? html`<span class="authstack-sign-in__ml-spinner" aria-hidden="true"></span>`
-                                : nothing}
-                            ${ml.submitLabel ?? 'Send sign-in link'}
+                                ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>`
+                                : html`<span class="authstack-sign-in__icon" aria-hidden="true">${MAIL_ICON}</span>`
+                            }
+                            <span class="authstack-sign-in__label">${ml.submitLabel ?? 'Send sign-in link'}</span>
                         </button>
                     </form>
                 `;

@@ -339,3 +339,136 @@ describe('selectors', () =>
         expect(snap.accessToken).toBeNull();
     });
 });
+
+// ── licenseStatus ─────────────────────────────────────────────────────────────
+
+// Builds a fetch response double carrying an optional X-AuthStack header, so tests can model a
+// licensed backend, an unlicensed one, and a proxy error page that never passed through AuthStack.
+function responseWithLicense(ok: boolean, license?: string)
+{
+    const headers = new Headers();
+    if (license !== undefined) headers.set('X-AuthStack', license);
+    return { ok, status: ok ? 200 : 502, headers, json: async () => ({ accessToken: 'at' }) };
+}
+
+describe('licenseStatus', () =>
+{
+    beforeEach(() => vi.restoreAllMocks());
+
+    it('is undefined before any response has reported it', () =>
+    {
+        expect(makeManager().licenseStatus).toBeUndefined();
+    });
+
+    it.each([
+        ['ok', 'ok'],
+        ['unregistered', 'unregistered'],
+        ['expired', 'expired'],
+        ['EXPIRED', 'expired'],
+    ])('records %s from the X-AuthStack header', async (header, expected) =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseWithLicense(true, header)));
+
+        const manager = makeManager();
+        await manager.refreshTokens();
+
+        expect(manager.licenseStatus).toBe(expected);
+    });
+
+    it('treats a successful response without the header as unregistered', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseWithLicense(true)));
+
+        const manager = makeManager();
+        await manager.refreshTokens();
+
+        expect(manager.licenseStatus).toBe('unregistered');
+    });
+
+    it('ignores a failed response without the header', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseWithLicense(false)));
+
+        const manager = makeManager();
+        await manager.refreshTokens().catch(() => {});
+
+        expect(manager.licenseStatus).toBeUndefined();
+    });
+
+    it('records the header from a failed response that carries it', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseWithLicense(false, 'expired')));
+
+        const manager = makeManager();
+        await manager.refreshTokens().catch(() => {});
+
+        expect(manager.licenseStatus).toBe('expired');
+    });
+
+    it('dispatches a license event only when the status changes', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(responseWithLicense(true, 'ok')));
+
+        const manager = makeManager();
+        let events = 0;
+        manager.addEventListener('license', () => { events++; });
+        await manager.refreshTokens();
+        await manager.refreshTokens();
+
+        expect(events).toBe(1);
+    });
+});
+
+// ── resolveLicenseStatus ──────────────────────────────────────────────────────
+
+describe('resolveLicenseStatus', () =>
+{
+    beforeEach(() => vi.restoreAllMocks());
+
+    it('probes the providers endpoint when no response has reported a status', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValue(responseWithLicense(true, 'unregistered'));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const manager = makeManager();
+
+        await expect(manager.resolveLicenseStatus()).resolves.toBe('unregistered');
+        expect(fetchMock).toHaveBeenCalledWith('https://api.example.com/api/v1/auth/providers');
+    });
+
+    it('shares one request between concurrent callers', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValue(responseWithLicense(true, 'ok'));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const manager = makeManager();
+        await Promise.all([manager.resolveLicenseStatus(), manager.resolveLicenseStatus()]);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the request when a response has already reported a status', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValue(responseWithLicense(true, 'ok'));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const manager = makeManager();
+        await manager.refreshTokens();
+        await manager.resolveLicenseStatus();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves undefined and probes again after a network failure', async () =>
+    {
+        const fetchMock = vi.fn()
+            .mockRejectedValueOnce(new Error('Network error'))
+            .mockResolvedValueOnce(responseWithLicense(true, 'expired'));
+        vi.stubGlobal('fetch', fetchMock);
+
+        const manager = makeManager();
+
+        await expect(manager.resolveLicenseStatus()).resolves.toBeUndefined();
+        await expect(manager.resolveLicenseStatus()).resolves.toBe('expired');
+    });
+});

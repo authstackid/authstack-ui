@@ -1,14 +1,55 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
-import { getConfig } from '../config.js';
+import { getConfig, type ProviderConfig } from '../config.js';
 import { navigate } from '../navigate.js';
+
+/**
+ * Wording for a failed sign-in, keyed by the code the backend puts on the callback URL.
+ *
+ * The backend deliberately sends no message text — free text in a query string that this page then
+ * renders would let anyone put their own words on the application's own domain, and a sign-in
+ * failure screen is where that would be most convincing. So the code carries the meaning and the
+ * copy lives here. `authstack/spec/openapi.yaml` holds the canonical wording for both sides.
+ */
+const FAILURE_COPY: Record<string, string> = {
+    // The identity could not be proven. Nothing is wrong technically, and retrying the same
+    // provider refuses again.
+    email_unverified:
+        'Seems we are not able to verify your email. Try a different provider or email identity.',
+    email_unverified_action_required:
+        'We could not confirm a verified email address on that account. '
+        + 'Add and verify a primary email address there, then try again — or use a different provider.',
+
+    // The flow itself broke. Starting over is the right move, and usually works.
+    token_invalid:
+        'This sign-in link has expired. Please start again.',
+    state_replayed:
+        'This sign-in link has already been used. Please start again.',
+    csrf_missing:
+        'We could not confirm this sign-in started in this browser. Please start again.',
+    csrf_invalid:
+        'We could not confirm this sign-in started in this browser. Please start again.',
+    provider_unknown:
+        'That sign-in option is no longer available. Please choose another.',
+    provider_error:
+        'Sign-in could not be completed. Please try again.',
+};
+
+/** Codes where the identity was refused rather than the flow breaking. They read differently and
+ *  hosts style them differently, so they carry their own modifier class. */
+const REFUSAL_CODES = new Set(['email_unverified', 'email_unverified_action_required']);
+
+// Any code a newer backend adds still reaches a sensible screen rather than a blank one.
+const UNKNOWN_FAILURE = FAILURE_COPY.provider_error;
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
 {
-    @state() private accessor _status: 'pending' | 'success' | 'error' = 'pending';
+    @state() private accessor _status: 'pending' | 'success' | 'error' | 'failed' = 'pending';
     @state() private accessor _error: string | null = null;
+    @state() private accessor _failureCode: string | null = null;
+    @state() private accessor _failedProvider: string | null = null;
 
     override createRenderRoot(): HTMLElement
     {
@@ -21,6 +62,17 @@ export class AuthStackCallback extends LitElement
         await this.handleCallback();
     }
 
+    /** Reads a callback parameter from the query string, falling back to the hash for hash routing. */
+    private static readParam(name: string): string | null
+    {
+        const fromSearch = new URLSearchParams(window.location.search).get(name);
+        if (fromSearch !== null) return fromSearch;
+
+        const h = window.location.hash.slice(1);
+        const q = h.indexOf('?');
+        return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get(name);
+    }
+
     private async handleCallback(): Promise<void>
     {
         const config = getConfig();
@@ -31,13 +83,20 @@ export class AuthStackCallback extends LitElement
             return;
         }
 
-        const nonce = new URLSearchParams(window.location.search).get('nonce')
-            ?? (() =>
-            {
-                const h = window.location.hash.slice(1);
-                const q = h.indexOf('?');
-                return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('nonce');
-            })();
+        // A failure arrives in place of the nonce, so it is read first — the nonce-stripping below
+        // would otherwise rewrite the hash and lose it. These parameters stay in the URL on purpose:
+        // the code names nothing secret, and keeping it means a refresh re-renders the same screen
+        // instead of falling through to "no authentication nonce found".
+        const failure = AuthStackCallback.readParam('error');
+        if (failure)
+        {
+            this._status = 'failed';
+            this._failureCode = failure;
+            this._failedProvider = AuthStackCallback.readParam('provider');
+            return;
+        }
+
+        const nonce = AuthStackCallback.readParam('nonce');
 
         // Strip the nonce from the URL as early as possible to limit its exposure window.
         // The nonce is still briefly visible in browser history and any analytics fired
@@ -93,6 +152,74 @@ export class AuthStackCallback extends LitElement
         }
     }
 
+    private handleProviderClick(e: Event): void
+    {
+        const config = getConfig();
+        const providerId = (e.currentTarget as HTMLElement).dataset.provider;
+        if (!config || !providerId) return;
+
+        window.location.href = `${config.baseUrl}/oauth/login?provider=${encodeURIComponent(providerId)}`;
+    }
+
+    /**
+     * The sign-in did not complete. Deliberately not the error state: for a refusal nothing went
+     * wrong technically, and for the rest a reload of this page would only replay a spent token.
+     * Either way the way forward is to start again, so this offers the configured providers.
+     */
+    private renderFailure(): TemplateResult
+    {
+        const config = getConfig()!;
+        const message = (this._failureCode && FAILURE_COPY[this._failureCode]) ?? UNKNOWN_FAILURE;
+        // A refusal and a broken flow read differently, so hosts get separate hooks for them.
+        const modifier = this._failureCode && REFUSAL_CODES.has(this._failureCode)
+            ? 'authstack-callback--refused'
+            : 'authstack-callback--failed';
+
+        // Dividers are layout hints, and magic-link needs a form this screen does not host — the
+        // way back to sign-in covers it.
+        const providers = config.signInItems.filter((item): item is ProviderConfig =>
+            !('type' in item) && item.id !== 'magic-link' && item.id !== this._failedProvider);
+
+        const retryable = this._failureCode === 'email_unverified_action_required';
+        const refused = retryable
+            ? config.signInItems.find((item): item is ProviderConfig =>
+                !('type' in item) && item.id === this._failedProvider)
+            : undefined;
+
+        // These buttons carry authstack-sign-in__btn as well as their own hook: they start the same
+        // flow as the ones on the sign-in page, so a host stylesheet already describes them and
+        // does not have to describe them twice. The same reasoning as the magic-link submit button.
+        const providerButton = (p: ProviderConfig, label: string, extra = ''): TemplateResult => html`
+            <button
+                class="authstack-sign-in__btn authstack-callback__provider ${extra}"
+                data-provider=${p.id}
+                @click=${this.handleProviderClick}>
+                <span class="authstack-sign-in__label">${label}</span>
+            </button>
+        `;
+
+        return html`
+            <div class="authstack-callback ${modifier}" role="alert">
+                <p class="authstack-callback__message">${message}</p>
+                ${refused
+                    ? providerButton(refused, `Try ${refused.label} again`, 'authstack-callback__provider--retry')
+                    : nothing
+                }
+                ${providers.length > 0
+                    ? html`
+                        <div class="authstack-callback__alternatives">
+                            ${providers.map(p => providerButton(p, p.label))}
+                        </div>
+                    `
+                    : nothing
+                }
+                <a class="authstack-callback__back" href=${config.redirects.signedOut ?? '/'}>
+                    Back to sign in
+                </a>
+            </div>
+        `;
+    }
+
     override render()
     {
         if (this._status === 'pending')
@@ -102,6 +229,11 @@ export class AuthStackCallback extends LitElement
                     <span>Completing sign in…</span>
                 </div>
             `;
+        }
+
+        if (this._status === 'failed')
+        {
+            return this.renderFailure();
         }
 
         if (this._status === 'error')

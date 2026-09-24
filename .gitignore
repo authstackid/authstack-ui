@@ -38,3 +38,6 @@ Thumbs.db
 # Package manager locks (keep only one)
 # yarn.lock
 # pnpm-lock.yaml
+
+# Claude Code — per-machine permission state. Shared config in .claude/ stays committable.
+.claude/settings.local.json

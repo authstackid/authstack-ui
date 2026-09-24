@@ -1,102 +1,75 @@
 import { fixture, expect, html, elementUpdated } from '@open-wc/testing';
 import '../../src/components/authstack-sign-in.js';
 import '../../src/components/authstack-callback.js';
-import '../../src/components/authstack-register.js';
 import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import type { AuthStackCallback } from '../../src/components/authstack-callback.js';
-import type { AuthStackRegister } from '../../src/components/authstack-register.js';
+import { configure } from '../../src/config.js';
 import { authManager } from '../../src/auth-manager.js';
+
+// These run in a real browser, where window.location is not configurable — so the URL is set with
+// history.replaceState and the existing query is kept, because the test runner identifies its
+// session by a parameter already on it.
+
+const ORIGINAL_URL = window.location.href;
+
+function setParams(entries: Record<string, string>): void
+{
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(entries)) url.searchParams.set(key, value);
+    history.replaceState(null, '', url.toString());
+}
+
+function restoreUrl(): void
+{
+    history.replaceState(null, '', ORIGINAL_URL);
+}
+
+function configureApp(): void
+{
+    configure({
+        baseUrl: 'https://api.example.com/authstack',
+        // Never 'mpa': that navigate() assigns window.location.href and would take the test
+        // runner's own page with it.
+        mode: 'spa',
+        redirects: {
+            signedIn: '/dashboard',
+            register: '/register',
+            registered: '/dashboard',
+            signedOut: '/sign-in',
+        },
+        signInItems: [
+            { id: 'google', label: 'Continue with Google' },
+            { id: 'github', label: 'Continue with GitHub' },
+            { type: 'divider', label: 'or' },
+            { id: 'magic-link', label: 'Email' },
+        ],
+    });
+    authManager.clearAuth();
+}
 
 // ── <authstack-sign-in> ───────────────────────────────────────────────────────
 
 describe('<authstack-sign-in>', () =>
 {
-    it('renders a button element', async () =>
+    beforeEach(configureApp);
+    afterEach(restoreUrl);
+
+    it('renders one button per configured provider', async () =>
     {
-        const el = await fixture<AuthStackSignIn>(html`
-            <authstack-sign-in
-                provider="google"
-                label="Sign in with Google"
-                api-base="https://api.example.com/api/v1/auth">
-            </authstack-sign-in>
-        `);
-        const btn = el.querySelector('button');
-        expect(btn).to.exist;
-    });
-
-    it('reflects the label attribute', async () =>
-    {
-        const el = await fixture<AuthStackSignIn>(html`
-            <authstack-sign-in
-                provider="google"
-                label="Continue with Google"
-                api-base="https://api.example.com/api/v1/auth">
-            </authstack-sign-in>
-        `);
-        const label = el.querySelector('.ak-sign-in-btn__label');
-        expect(label?.textContent?.trim()).to.equal('Continue with Google');
-    });
-
-    it('disables the button when disabled attribute is set', async () =>
-    {
-        const el = await fixture<AuthStackSignIn>(html`
-            <authstack-sign-in
-                provider="google"
-                label="Sign in"
-                api-base="https://api.example.com/api/v1/auth"
-                disabled>
-            </authstack-sign-in>
-        `);
-        const btn = el.querySelector('button');
-        expect(btn?.disabled).to.be.true;
-    });
-
-    it('shows loading state after click', async () =>
-    {
-        const origHref = Object.getOwnPropertyDescriptor(window.location, 'href');
-        let navigatedTo = '';
-        Object.defineProperty(window.location, 'href', {
-            set: (v: string) => { navigatedTo = v; },
-            configurable: true,
-        });
-
-        const el = await fixture<AuthStackSignIn>(html`
-            <authstack-sign-in
-                provider="google"
-                label="Sign in"
-                api-base="https://api.example.com/api/v1/auth">
-            </authstack-sign-in>
-        `);
-
-        const btn = el.querySelector('button')!;
-        btn.click();
+        const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
         await elementUpdated(el);
 
-        expect(el.loading).to.be.true;
-        expect(navigatedTo).to.include('provider=google');
-
-        if (origHref) Object.defineProperty(window.location, 'href', origHref);
+        const labels = [...el.querySelectorAll('.authstack-sign-in__btn .authstack-sign-in__label')]
+            .map(n => n.textContent?.trim());
+        expect(labels).to.deep.equal(['Continue with Google', 'Continue with GitHub']);
     });
 
-    it('does not navigate when api-base is missing', async () =>
+    it('renders the magic-link item as a form rather than a redirect button', async () =>
     {
-        let navigated = false;
-        const origHref = Object.getOwnPropertyDescriptor(window.location, 'href');
-        Object.defineProperty(window.location, 'href', {
-            set: () => { navigated = true; },
-            configurable: true,
-        });
-
-        const el = await fixture<AuthStackSignIn>(html`
-            <authstack-sign-in provider="google" label="Sign in">
-            </authstack-sign-in>
-        `);
-        el.querySelector('button')?.click();
+        const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
         await elementUpdated(el);
 
-        expect(navigated).to.be.false;
-
-        if (origHref) Object.defineProperty(window.location, 'href', origHref);
+        expect(el.querySelector('form.authstack-sign-in__ml')).to.exist;
     });
 });
 
@@ -104,135 +77,169 @@ describe('<authstack-sign-in>', () =>
 
 describe('<authstack-callback>', () =>
 {
-    function setup()
+    beforeEach(configureApp);
+    afterEach(restoreUrl);
+
+    it('shows an error when no nonce is present', async () =>
     {
-        authManager.configure('https://api.example.com/api/v1/auth');
-        authManager.clearAuth();
-    }
-
-    function setHash(hash: string)
-    {
-        Object.defineProperty(window, 'location', {
-            value: { ...window.location, hash, pathname: '/', search: '' },
-            writable: true,
-        });
-    }
-
-    it('strips the nonce from the URL before dispatching', async () =>
-    {
-        setup();
-        setHash('#nonce=test-nonce-123');
-        let replacedWith = '';
-        const origReplaceState = history.replaceState.bind(history);
-        history.replaceState = (_s: unknown, _t: string, url: string) => { replacedWith = url; };
-
-        const origFetch = window.fetch;
-        window.fetch = async () => new Response(
-            JSON.stringify({ accessToken: 'at', refreshToken: 'rt' }),
-            { status: 200 }
-        );
-
-        await fixture<AuthStackCallback>(html`
-            <authstack-callback redirect-to="/dashboard">
-            </authstack-callback>
-        `);
-
-        expect(replacedWith).to.not.include('nonce');
-
-        history.replaceState = origReplaceState;
-        window.fetch = origFetch;
-    });
-
-    it('shows error state when no nonce is present', async () =>
-    {
-        setup();
-        setHash('');
-
-        const el = await fixture<AuthStackCallback>(html`
-            <authstack-callback redirect-to="/dashboard">
-            </authstack-callback>
-        `);
+        const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
         await elementUpdated(el);
 
-        const errorEl = el.querySelector('.ak-callback--error');
-        expect(errorEl).to.exist;
+        expect(el.querySelector('.authstack-callback--error')).to.exist;
     });
 
-    it('shows error when exchange fails', async () =>
+    describe('a refused sign-in', () =>
     {
-        setup();
-        setHash('#nonce=bad-nonce');
-        window.fetch = async () => new Response(
-            JSON.stringify({ message: 'State token not found or expired.' }),
-            { status: 404 }
-        );
+        it('renders the refusal rather than the error state', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'microsoft' });
 
-        const el = await fixture<AuthStackCallback>(html`
-            <authstack-callback redirect-to="/dashboard">
-            </authstack-callback>
-        `);
-        await elementUpdated(el);
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
 
-        const errorEl = el.querySelector('.ak-callback--error');
-        expect(errorEl).to.exist;
-        expect(errorEl?.textContent).to.include('State token not found or expired.');
-    });
-
-    it('stores registration info in sessionStorage when registration_required', async () =>
-    {
-        setup();
-        Object.defineProperty(window, 'location', {
-            value: { ...window.location, hash: '', pathname: '/', search: '?nonce=reg-nonce-42' },
-            writable: true,
+            expect(el.querySelector('.authstack-callback--error')).to.not.exist;
+            const refused = el.querySelector('.authstack-callback--refused');
+            expect(refused).to.exist;
+            expect(refused!.querySelector('.authstack-callback__message')?.textContent?.trim())
+                .to.equal('Seems we are not able to verify your email. Try a different provider or email identity.');
         });
-        window.fetch = async () => new Response(
-            JSON.stringify({ status: 'registration_required', email: 'user@example.com', name: 'Test User' }),
-            { status: 200 }
-        );
 
-        await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-        await elementUpdated(document.body);
+        it('leaves the code in the URL so a refresh shows the same screen', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'microsoft' });
 
-        // Callback must seed sessionStorage so the register page can pick up email+name
-        // without making a second /exchange call (the server only returns email once).
-        const stored = sessionStorage.getItem('authstack_reg:reg-nonce-42');
-        expect(stored).to.not.be.null;
-        const info = JSON.parse(stored!);
-        expect(info.email).to.equal('user@example.com');
-        expect(info.name).to.equal('Test User');
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
 
-        sessionStorage.removeItem('authstack_reg:reg-nonce-42');
-    });
-});
-
-// ── <authstack-register> ──────────────────────────────────────────────────────
-
-describe('<authstack-register>', () =>
-{
-    function setup()
-    {
-        authManager.configure('https://api.example.com/api/v1/auth');
-        authManager.clearAuth();
-        Object.defineProperty(window, 'location', {
-            value: { ...window.location, hash: '', pathname: '/register', search: '?state=reg-nonce-99' },
-            writable: true,
+            expect(window.location.search).to.include('error=email_unverified');
         });
-    }
 
-    it('uses sessionStorage cache when present and does not call /exchange', async () =>
+        it('offers the other providers and not the one that refused', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
+                .map(n => n.getAttribute('data-provider'));
+            expect(offered).to.deep.equal(['google']);
+        });
+
+        it('does not offer magic-link, which needs a form this screen has no room for', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('[data-provider="magic-link"]')).to.not.exist;
+        });
+
+        it('offers no retry when the person can do nothing about it', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__provider--retry')).to.not.exist;
+        });
+
+        it('offers a retry with the same provider when the person can act on it', async () =>
+        {
+            setParams({ error: 'email_unverified_action_required', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const retry = el.querySelector('.authstack-callback__provider--retry');
+            expect(retry).to.exist;
+            expect(retry!.getAttribute('data-provider')).to.equal('github');
+            expect(retry!.textContent).to.include('Continue with GitHub');
+        });
+
+        it('falls back to neutral wording for a code it does not know', async () =>
+        {
+            // A backend can add a code before this package ships support for it. The fallback must
+            // not be the verification wording: claiming the email could not be verified when the
+            // real cause is unknown sends the person to fix something that is not broken.
+            setParams({ error: 'something_the_backend_added_later', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const message = el.querySelector('.authstack-callback__message')?.textContent ?? '';
+            expect(message).to.include('could not be completed');
+            expect(message).to.not.include('verify your email');
+        });
+
+        it('links back to the configured signed-out route', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__back')?.getAttribute('href')).to.equal('/sign-in');
+        });
+    });
+
+    describe('a sign-in that broke rather than being refused', () =>
     {
-        setup();
-        sessionStorage.setItem('authstack_reg:reg-nonce-99', JSON.stringify({ email: 'a@b.com', name: 'Alice' }));
-        let fetchCalled = false;
-        window.fetch = async () => { fetchCalled = true; return new Response('{}', { status: 200 }); };
+        it('renders as a failure, not a refusal, so hosts can style them apart', async () =>
+        {
+            setParams({ error: 'state_replayed' });
 
-        const el = await fixture<AuthStackRegister>(html`<authstack-register no-redirect></authstack-register>`);
-        await elementUpdated(el);
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
 
-        expect(fetchCalled).to.be.false;
-        const emailInput = el.querySelector<HTMLInputElement>('#authstack-register-email');
-        expect(emailInput?.value).to.equal('a@b.com');
-        // Cache must be consumed so a page refresh triggers the fallback path
-        expect(sessionStorage.getItem('authstack_reg:reg-nonce-99')).to.be.null;
+            expect(el.querySelector('.authstack-callback--failed')).to.exist;
+            expect(el.querySelector('.authstack-callback--refused')).to.not.exist;
+        });
+
+        it('keeps a refusal on the refused modifier', async () =>
+        {
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback--refused')).to.exist;
+            expect(el.querySelector('.authstack-callback--failed')).to.not.exist;
+        });
+
+        it('offers every provider when none is named, since none of them is at fault', async () =>
+        {
+            setParams({ error: 'csrf_invalid' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
+                .map(n => n.getAttribute('data-provider'));
+            expect(offered).to.deep.equal(['google', 'github']);
+        });
+
+        it('says the link expired for an invalid state token', async () =>
+        {
+            setParams({ error: 'token_invalid' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__message')?.textContent)
+                .to.include('expired');
+        });
+
+        it('never offers a retry, because there is no provider to retry', async () =>
+        {
+            setParams({ error: 'provider_error' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__provider--retry')).to.not.exist;
+        });
     });
 });

@@ -27,9 +27,20 @@ export type ExchangeResult =
     | { status: 'ok' }
     | { status: 'registration_required'; info: RegistrationInfo; state: string };
 
+/**
+ * License state the backend reports in the `X-AuthStack` response header.
+ * `unregistered` means no valid key is configured; `expired` means a key whose grace period has
+ * run out. Both require attribution in the sign-in view.
+ */
+export type LicenseStatus = 'ok' | 'unregistered' | 'expired';
+
 interface AuthManagerConfig {
     baseUrl: string;
 }
+
+// Every AuthStack endpoint sets this header, and the backend exposes it through CORS so
+// cross-origin apps can read it.
+const LICENSE_HEADER = 'X-AuthStack';
 
 // ── AuthManager ───────────────────────────────────────────────────────────────
 
@@ -46,6 +57,11 @@ export class AuthManager extends EventTarget
     // Never rejects — consumers use .then(checkAuth) without needing .catch().
     // Initialized to a resolved promise so pages that never call refresh don't hang.
     private _ready: Promise<void> = Promise.resolve();
+    // Undefined until a response reports it. Unknown is deliberately not treated as unregistered,
+    // so a licensed site never shows attribution for the moment before the first response arrives.
+    private _licenseStatus: LicenseStatus | undefined = undefined;
+    // Shared by concurrent callers so several components mounting together cost one request.
+    private _licenseProbe: Promise<LicenseStatus | undefined> | undefined = undefined;
 
     // display only — server is the source of truth for authorization;
     // never gate access decisions on the client-side JWT payload.
@@ -71,6 +87,8 @@ export class AuthManager extends EventTarget
     get isAuthenticated(): boolean { return this._state.status === 'authenticated'; }
     get error(): string | null { return this._state.error; }
     get state(): Readonly<AuthState> { return { ...this._state }; }
+    /** License state last reported by the backend, or undefined until a response has reported it. */
+    get licenseStatus(): LicenseStatus | undefined { return this._licenseStatus; }
 
     /**
      * Resolves when the most recent refreshTokens() call settles.
@@ -119,6 +137,7 @@ export class AuthManager extends EventTarget
 
         const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(nonce)}`;
         const res = await fetch(url, { credentials: 'include' });
+        this._recordLicense(res);
 
         if (!res.ok)
         {
@@ -152,6 +171,7 @@ export class AuthManager extends EventTarget
     {
         const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(state)}`;
         const res = await fetch(url, { credentials: 'include' });
+        this._recordLicense(res);
 
         if (!res.ok)
         {
@@ -181,6 +201,7 @@ export class AuthManager extends EventTarget
             credentials: 'include',
             body: JSON.stringify({ state, name }),
         });
+        this._recordLicense(res);
 
         if (!res.ok)
         {
@@ -218,6 +239,7 @@ export class AuthManager extends EventTarget
             method: 'POST',
             credentials: 'include',
         });
+        this._recordLicense(res);
 
         if (!res.ok)
         {
@@ -243,14 +265,70 @@ export class AuthManager extends EventTarget
     {
         try
         {
-            await fetch(`${this._baseUrl}/logout`, {
+            const res = await fetch(`${this._baseUrl}/logout`, {
                 method: 'POST',
                 credentials: 'include',
             });
+            this._recordLicense(res);
         }
         catch { /* best-effort — clear state regardless */ }
 
         this.clearAuth();
+    }
+
+    /**
+     * Resolves the backend's license state. When no earlier response has reported it, probes
+     * GET {baseUrl}/providers, which is public and carries the same header as every endpoint.
+     * Concurrent callers share one request. Never rejects: an unreachable backend resolves
+     * undefined, and the next call probes again.
+     */
+    resolveLicenseStatus(): Promise<LicenseStatus | undefined>
+    {
+        if (this._licenseStatus) return Promise.resolve(this._licenseStatus);
+        if (!this._licenseProbe)
+        {
+            // Cleared in finally (which runs after this assignment) so a failed probe is retried
+            // rather than cached as a permanent unknown.
+            this._licenseProbe = this._probeLicense().finally(() => { this._licenseProbe = undefined; });
+        }
+        return this._licenseProbe;
+    }
+
+    private async _probeLicense(): Promise<LicenseStatus | undefined>
+    {
+        try
+        {
+            const res = await fetch(`${this._baseUrl}/providers`);
+            this._recordLicense(res);
+        }
+        catch
+        {
+            // An unreachable backend says nothing about the license. Leave the status unknown so
+            // no attribution is shown for a failure that is not a licensing problem.
+        }
+        return this._licenseStatus;
+    }
+
+    /**
+     * Records the license state carried on an AuthStack response.
+     * A missing or unrecognised header counts as unregistered only on a successful response. The
+     * backend sets the header itself, so a 2xx without it was either never licensed or had the
+     * header stripped on the way, while an error page from a proxy or load balancer says nothing
+     * about the license and must not put attribution on a licensed site during an outage.
+     */
+    private _recordLicense(res: Response): void
+    {
+        const reported = res.headers?.get(LICENSE_HEADER)?.trim().toLowerCase();
+        let next: LicenseStatus | undefined;
+        if (reported === 'ok' || reported === 'unregistered' || reported === 'expired')
+            next = reported;
+        else if (res.ok)
+            next = 'unregistered';
+
+        if (!next || next === this._licenseStatus) return;
+        this._licenseStatus = next;
+        // A separate event from 'change' so auth-state listeners are not woken by license updates.
+        this.dispatchEvent(new Event('license'));
     }
 
     private _update(next: AuthState): void
