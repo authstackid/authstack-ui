@@ -1,0 +1,342 @@
+/* Layout comes from relayout.css (rl-split, rl-cluster, rl-gap-*, rl-align-*) — this file is
+   theme only: colour tokens plus the handful of admin-specific classes relayout has no opinion on.
+   Light and dark default to the system setting; the toggle in the top bar (theme.ts) sets an
+   explicit data-theme attribute that overrides it either way. :not([data-theme="light"]) keeps
+   an explicit light choice from being pulled back to dark on a dark-mode system. */
+
+:root {
+    --admin-bg: #ffffff;
+    --admin-bg-elev: #f7f8fa;
+    --admin-text: #14181f;
+    --admin-text-muted: #5b6474;
+    --admin-border: #e2e5ea;
+    --admin-accent: #0393cb;
+    --admin-danger: #c1121f;
+    --admin-topbar-h: 3rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --admin-bg: #14181f;
+        --admin-bg-elev: #1b2029;
+        --admin-text: #eef1f6;
+        --admin-text-muted: #9aa3b2;
+        --admin-border: #2a2f3a;
+        --admin-accent: #4db8e8;
+        --admin-danger: #ff6b6b;
+    }
+}
+
+:root[data-theme="dark"] {
+    --admin-bg: #14181f;
+    --admin-bg-elev: #1b2029;
+    --admin-text: #eef1f6;
+    --admin-text-muted: #9aa3b2;
+    --admin-border: #2a2f3a;
+    --admin-accent: #4db8e8;
+    --admin-danger: #ff6b6b;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    /* Clears the fixed topbar below -- applies to every view, not just the signed-in shell, so
+       the sign-in-required/forbidden/loading states (rendered without .admin-shell) don't start
+       out hidden underneath it either. height (not min-height) plus this padding is the whole
+       viewport budget; .admin-shell below takes height:100% of what's left, not its own 100dvh --
+       two elements each claiming the full viewport for the offset would double it. */
+    height: 100dvh;
+    padding-top: var(--admin-topbar-h);
+    box-sizing: border-box;
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+
+.admin-topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    height: var(--admin-topbar-h);
+    box-sizing: border-box;
+    padding: 0 1.25rem;
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-bg-elev);
+}
+
+.admin-topbar__name {
+    font-weight: 600;
+}
+
+.admin-topbar__label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--admin-text-muted);
+}
+
+.admin-topbar__user {
+    color: var(--admin-text-muted);
+    font-size: 0.875rem;
+}
+
+/* Fills whatever body's own height:100dvh minus its padding-top leaves -- .admin-sidebar and
+   .admin-main (rl-flank rl-align-stretch, in the markup) stretch to fill this and neither grows
+   past it, so a long page scrolls inside .admin-main's own overflow rather than carrying the
+   topbar and sidebar away with it. */
+.admin-shell {
+    height: 100%;
+}
+
+/* Column layout is rl-stack (in the markup) -- this is sizing and theme only. */
+.admin-sidebar {
+    width: 200px;
+    flex: none;
+    padding: 1.25rem 0.75rem;
+    border-right: 1px solid var(--admin-border);
+    overflow-y: auto;
+}
+
+.admin-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    color: var(--admin-text);
+    text-decoration: none;
+}
+
+.admin-nav-link:hover {
+    background: var(--admin-bg-elev);
+}
+
+.admin-nav-link--active {
+    background: var(--admin-bg-elev);
+    font-weight: 600;
+}
+
+.admin-nav-link__icon {
+    flex: none;
+    display: flex;
+    width: 18px;
+    height: 18px;
+    color: var(--admin-text-muted);
+}
+
+.admin-nav-link--active .admin-nav-link__icon {
+    color: var(--admin-accent);
+}
+
+/* Pinned to the sidebar's foot by the auto margin -- the sidebar is already a flex column with
+   nothing else competing for the space below the links. */
+.admin-sidebar-version {
+    margin-top: auto;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.75rem;
+    color: var(--admin-text-muted);
+    opacity: 0.7;
+}
+
+.admin-theme-btn {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: none;
+    background: none;
+    color: var(--admin-text-muted);
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.admin-theme-btn:hover {
+    color: var(--admin-text);
+    background: var(--admin-bg);
+}
+
+/* Fill-and-scroll (flex, min-height:0, overflow-y:auto) is rl-height-fill, in the markup -- this
+   is sizing and theme only. */
+.admin-main {
+    min-width: 0;
+    padding: 1.5rem;
+}
+
+.admin-main a {
+    color: var(--admin-accent);
+}
+
+.admin-main h1 {
+    font-size: 1.25rem;
+    margin: 0 0 1rem;
+}
+
+.admin-main h2 {
+    font-size: 1rem;
+    margin: 1.5rem 0 0.5rem;
+}
+
+.admin-search input {
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    min-width: 240px;
+}
+
+.admin-search button,
+.admin-pagination button {
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg-elev);
+    color: var(--admin-text);
+    cursor: pointer;
+}
+
+.admin-search button:disabled,
+.admin-pagination button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.admin-pagination {
+    margin-top: 1rem;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 1rem;
+}
+
+.admin-table th {
+    text-align: left;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--admin-text-muted);
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-table td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.admin-table__row {
+    cursor: pointer;
+}
+
+.admin-table__row:hover {
+    background: var(--admin-bg-elev);
+}
+
+.admin-profile {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0.5rem 0;
+}
+
+.admin-profile dt {
+    color: var(--admin-text-muted);
+}
+
+.admin-profile dd {
+    margin: 0;
+}
+
+.admin-select {
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg-elev);
+    color: var(--admin-text);
+}
+
+.admin-setup-banner {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    background: var(--admin-bg-elev);
+    color: var(--admin-text-muted);
+}
+
+.admin-setup-banner button {
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.admin-setup-banner button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.admin-stat-card {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    background: var(--admin-bg-elev);
+}
+
+.admin-stat-card--danger {
+    border-color: var(--admin-danger);
+}
+
+.admin-stat-card--danger .admin-stat-card__value {
+    color: var(--admin-danger);
+}
+
+.admin-stat-card__label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--admin-text-muted);
+}
+
+.admin-stat-card__value {
+    margin-top: 0.25rem;
+    font-size: 1.75rem;
+    font-weight: 700;
+}
+
+.admin-stat-card__delta {
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--admin-accent);
+}
+
+.admin-btn {
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg-elev);
+    color: var(--admin-text);
+    cursor: pointer;
+}
+
+.admin-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.admin-btn--danger {
+    border-color: var(--admin-danger);
+    color: var(--admin-danger);
+}
+
+.admin-status--locked {
+    color: var(--admin-danger);
+    font-weight: 600;
+}

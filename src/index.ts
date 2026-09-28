@@ -2,6 +2,7 @@
 export { AuthStackSignIn } from './components/authstack-sign-in.js';
 export { AuthStackCallback } from './components/authstack-callback.js';
 export { AuthStackRegister } from './components/authstack-register.js';
+export { AuthStackAdminOpen } from './components/authstack-admin-open.js';
 
 // Config — call AuthStack.configure() once during app init
 export { AuthStack, configure, signOut, getConfig } from './config.js';

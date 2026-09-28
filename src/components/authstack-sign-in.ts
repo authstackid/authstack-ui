@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, type MagicLinkConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
+import { AUTHSTACK_MARK } from './brand-mark.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
     google: html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
@@ -34,15 +35,6 @@ const ICONS: Record<string, ReturnType<typeof html>> = {
 const MAIL_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2" y="4" width="20" height="16" rx="2"/>
     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-</svg>`;
-
-// The brand mark is inlined rather than loaded by URL, so attribution still renders under a
-// strict img-src CSP and cannot be removed by blocking or stubbing a single asset request.
-const AUTHSTACK_MARK = html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="225.459 222.42 229.082 223.879" aria-hidden="true" focusable="false">
-    <polyline points="241,376 241,296 299,238 381,238 439,296 439,376" fill="none" stroke="#0393cb" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="333.86" y1="340.278" x2="346.14" y2="340.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
-    <line x1="315.4" y1="384.278" x2="364.6" y2="384.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
-    <line x1="287" y1="428.278" x2="393" y2="428.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
 </svg>`;
 
 // These styles live in the shadow root so host-page CSS cannot restyle or hide the credit the way

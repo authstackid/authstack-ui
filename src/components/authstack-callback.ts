@@ -34,11 +34,16 @@ const FAILURE_COPY: Record<string, string> = {
         'That sign-in option is no longer available. Please choose another.',
     provider_error:
         'Sign-in could not be completed. Please try again.',
+
+    // The account exists and the identity is proven, but an admin has locked it. Retrying does
+    // not help — this reads like a refusal, not a broken flow.
+    user_locked:
+        'This account has been locked. Contact support for help.',
 };
 
 /** Codes where the identity was refused rather than the flow breaking. They read differently and
  *  hosts style them differently, so they carry their own modifier class. */
-const REFUSAL_CODES = new Set(['email_unverified', 'email_unverified_action_required']);
+const REFUSAL_CODES = new Set(['email_unverified', 'email_unverified_action_required', 'user_locked']);
 
 // Any code a newer backend adds still reaches a sensible screen rather than a blank one.
 const UNKNOWN_FAILURE = FAILURE_COPY.provider_error;

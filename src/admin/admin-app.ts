@@ -1,0 +1,210 @@
+import { LitElement, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { classMap } from 'lit/directives/class-map.js';
+import { adminApi } from './admin-api.js';
+import { adminNavigate, parseRoute } from './admin-router.js';
+import type { AdminRoute } from './admin-router.js';
+import { initTheme, toggleTheme } from './theme.js';
+import './dashboard-page.js';
+import './users-page.js';
+import './user-detail-page.js';
+import './config-page.js';
+
+interface SelfResponse
+{
+    email: string | null;
+    name:  string | null;
+}
+
+type ViewState =
+    | { kind: 'loading' }
+    | { kind: 'sign-in-required'; signInUrl: string }
+    | { kind: 'forbidden' }
+    | { kind: 'allowed' };
+
+// The mark is inlined rather than loaded by URL, so it renders under this page's own
+// `default-src 'self'` CSP with no img-src exception — the same reasoning authstack-sign-in.ts's
+// attribution credit carries, and the same generated markup from codesense/logos/bin.
+const AUTHSTACK_MARK = html`<svg xmlns="http://www.w3.org/2000/svg" viewBox="225.459 222.42 229.082 223.879" width="26" height="26" aria-hidden="true" focusable="false">
+    <polyline points="241,376 241,296 299,238 381,238 439,296 439,376" fill="none" stroke="#0393cb" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="333.86" y1="340.278" x2="346.14" y2="340.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+    <line x1="315.4" y1="384.278" x2="364.6" y2="384.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+    <line x1="287" y1="428.278" x2="393" y2="428.278" stroke="#0393cb" stroke-width="36" stroke-linecap="round"/>
+</svg>`;
+
+// Circle-half — a generic light/dark glyph, not a brand mark, so currentColor is fine here.
+const THEME_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true" focusable="false"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm8,16.37a86.4,86.4,0,0,1,16,3V212.67a86.4,86.4,0,0,1-16,3Zm32,9.26a87.81,87.81,0,0,1,16,10.54V195.83a87.81,87.81,0,0,1-16,10.54ZM40,128a88.11,88.11,0,0,1,80-87.63V215.63A88.11,88.11,0,0,1,40,128Zm160,50.54V77.46a87.82,87.82,0,0,1,0,101.08Z"></path></svg>`;
+
+const DASHBOARD_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+</svg>`;
+
+const USERS_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <circle cx="9" cy="8" r="3.25"/>
+    <path d="M3.5 20c0-3.2 2.5-5.5 5.5-5.5s5.5 2.3 5.5 5.5"/>
+    <circle cx="17" cy="8.5" r="2.5"/>
+    <path d="M15.5 14.5c2.6 .3 4.5 2.4 4.5 5.5"/>
+</svg>`;
+
+const CONFIG_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false">
+    <line x1="4" y1="6" x2="20" y2="6"/>
+    <line x1="4" y1="12" x2="20" y2="12"/>
+    <line x1="4" y1="18" x2="20" y2="18"/>
+    <circle cx="9" cy="6" r="2.25" fill="currentColor" stroke="none"/>
+    <circle cx="15" cy="12" r="2.25" fill="currentColor" stroke="none"/>
+    <circle cx="7" cy="18" r="2.25" fill="currentColor" stroke="none"/>
+</svg>`;
+
+@customElement('admin-app')
+export class AdminApp extends LitElement
+{
+    // Filled in from the page's own %ADMIN_VERSION% substitution — see index.html — the same
+    // string already used to cache-bust the asset URLs, just also shown to a human here.
+    @property({ type: String }) accessor version = '';
+
+    @state() private accessor _view: ViewState = { kind: 'loading' };
+    @state() private accessor _self: SelfResponse | null = null;
+    @state() private accessor _route: AdminRoute = { page: 'dashboard' };
+
+    private _onPopState = (): void => { this._route = parseRoute(); };
+
+    override createRenderRoot(): HTMLElement
+    {
+        return this;
+    }
+
+    override connectedCallback(): void
+    {
+        super.connectedCallback();
+        initTheme();
+        adminApi.init();
+        this._route = parseRoute();
+        window.addEventListener('popstate', this._onPopState);
+        void this._boot();
+    }
+
+    override disconnectedCallback(): void
+    {
+        super.disconnectedCallback();
+        window.removeEventListener('popstate', this._onPopState);
+    }
+
+    private async _boot(): Promise<void>
+    {
+        if (!await adminApi.refresh())
+        {
+            this._view = { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+            return;
+        }
+
+        const result = await adminApi.getJson<SelfResponse>('/admin/api/self');
+        if (!result.ok)
+        {
+            this._view = result.status === 403
+                ? { kind: 'forbidden' }
+                : { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+            return;
+        }
+
+        this._self = result.data;
+        this._view = { kind: 'allowed' };
+    }
+
+    override render()
+    {
+        const view = this._view;
+
+        return html`
+            ${this._header()}
+            ${view.kind === 'loading' ? html`<main class="admin-main"><p>Loading…</p></main>` : nothing}
+            ${view.kind === 'sign-in-required' ? html`
+                <main class="admin-main">
+                    <p>Sign in to the app first, then reopen this page.</p>
+                    <a href=${view.signInUrl}>Go to sign-in</a>
+                </main>
+            ` : nothing}
+            ${view.kind === 'forbidden' ? html`
+                <main class="admin-main">
+                    <p>You're signed in, but this account doesn't have access to the admin area.</p>
+                </main>
+            ` : nothing}
+            ${view.kind === 'allowed' ? html`
+                <div class="admin-shell rl-flank rl-nowrap rl-align-stretch">
+                    ${this._sidebar()}
+                    <main class="admin-main rl-height-fill">
+                        ${this._page()}
+                    </main>
+                </div>
+            ` : nothing}
+        `;
+    }
+
+    private _header()
+    {
+        return html`
+            <header class="admin-topbar rl-split rl-align-center">
+                <div class="rl-cluster rl-gap-m rl-align-center">
+                    ${AUTHSTACK_MARK}
+                    <span class="admin-topbar__name">AuthStack</span>
+                    <span class="admin-topbar__label">ADMIN</span>
+                </div>
+                <div class="rl-cluster rl-gap-m rl-align-center">
+                    ${this._self ? html`<span class="admin-topbar__user">${this._self.name || this._self.email}</span>` : nothing}
+                    <button class="admin-theme-btn" @click=${toggleTheme} aria-label="Toggle theme">
+                        ${THEME_ICON}
+                    </button>
+                </div>
+            </header>
+        `;
+    }
+
+    private _sidebar()
+    {
+        // The version sits beside the nav, not inside it — it is not one of its links, so it
+        // stays out of the "Admin sections" landmark.
+        return html`
+            <div class="admin-sidebar rl-stack rl-gap-xs">
+                <nav aria-label="Admin sections" class="rl-stack rl-gap-xs">
+                    ${this._link('/', 'Dashboard', DASHBOARD_ICON, this._route.page === 'dashboard')}
+                    ${this._link('/users', 'Users', USERS_ICON, this._route.page === 'users' || this._route.page === 'user')}
+                    ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config')}
+                </nav>
+                <span class="admin-sidebar-version" title="AuthStack version">(${this.version})</span>
+            </div>
+        `;
+    }
+
+    private _link(href: string, label: string, icon: ReturnType<typeof html>, active: boolean)
+    {
+        return html`
+            <a href="#"
+               class=${classMap({ 'admin-nav-link': true, 'admin-nav-link--active': active })}
+               @click=${(e: Event) => { e.preventDefault(); adminNavigate(href); }}>
+                <span class="admin-nav-link__icon">${icon}</span>
+                <span class="admin-nav-link__label">${label}</span>
+            </a>
+        `;
+    }
+
+    private _page()
+    {
+        if (this._route.page === 'user')
+            return html`<admin-user-detail-page .userId=${this._route.userId}></admin-user-detail-page>`;
+        if (this._route.page === 'users')
+            return html`<admin-users-page></admin-users-page>`;
+        if (this._route.page === 'config')
+            return html`<admin-config-page></admin-config-page>`;
+        return html`<admin-dashboard-page></admin-dashboard-page>`;
+    }
+}
+
+declare global
+{
+    interface HTMLElementTagNameMap
+    {
+        'admin-app': AdminApp;
+    }
+}

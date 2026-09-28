@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- %ADMIN_BASE%, %ADMIN_VERSION% and %ADMIN_VERSION_PLAIN% are filled in per request by
+     AdminEndpoints.ServePage.
+     %ADMIN_BASE% (/{prefix}/admin/) lets deep links (e.g. /{prefix}/admin/users) resolve the
+     assets below against the page's real mount point instead of their own path segment.
+     %ADMIN_VERSION% is the package version this build was packed with — a path segment on every
+     asset URL below, not a query string, so the plain path-based CloudFront cache key still busts
+     correctly on release without a custom cache policy. ServeAsset ignores the segment; it exists
+     only so the URL — and so the cache entry — changes whenever the content does. It is
+     URL-escaped, since it sits in a path.
+     %ADMIN_VERSION_PLAIN% is the same string unescaped, for <admin-app>'s version attribute — a
+     plain HTML attribute, not a URL, so the escaped form would show a literal "%2B" for the "+"
+     a git-checkout build's version carries. -->
+<base href="%ADMIN_BASE%">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuthStack Admin</title>
+<link rel="icon" href="assets/%ADMIN_VERSION%/authstack-favicon.ico">
+<link rel="stylesheet" href="assets/%ADMIN_VERSION%/relayout.css">
+<link rel="stylesheet" href="assets/%ADMIN_VERSION%/admin.css">
+<script src="assets/%ADMIN_VERSION%/admin.js"></script>
+</head>
+<body>
+<admin-app version="%ADMIN_VERSION_PLAIN%"></admin-app>
+</body>
+</html>

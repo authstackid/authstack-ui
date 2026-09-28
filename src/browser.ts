@@ -1,6 +1,7 @@
 import './components/authstack-sign-in.js';
 import './components/authstack-callback.js';
 import './components/authstack-register.js';
+import './components/authstack-admin-open.js';
 import { configure, getUser, redirectIfSignedIn, signOut, getConfig } from './config.js';
 import { authManager } from './auth-manager.js';
 
