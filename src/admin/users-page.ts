@@ -127,7 +127,7 @@ export class AdminUsersPage extends LitElement
     {
         return html`
             <h1>Users</h1>
-            <form class="admin-search rl-cluster rl-gap-s" @submit=${this._onSearchSubmit}>
+            <form class="admin-search rl-row rl-gap-s" @submit=${this._onSearchSubmit}>
                 <input
                     type="text"
                     placeholder="Exact email or user id"
@@ -168,7 +168,7 @@ export class AdminUsersPage extends LitElement
                     </table>
                 `}
                 ${!this._activeSearch ? html`
-                    <div class="admin-pagination rl-cluster rl-gap-s">
+                    <div class="admin-pagination rl-row rl-gap-s">
                         <button type="button" ?disabled=${this._pageIndex === 0} @click=${this._previous}>Previous</button>
                         <button type="button" ?disabled=${this._nextCursor === null} @click=${this._next}>Next</button>
                     </div>

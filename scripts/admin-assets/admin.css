@@ -1,4 +1,4 @@
-/* Layout comes from relayout.css (rl-split, rl-cluster, rl-gap-*, rl-align-*) — this file is
+/* Layout comes from relayout.css (rl-row, rl-justify-between, rl-gap-*, rl-align-*) — this file is
    theme only: colour tokens plus the handful of admin-specific classes relayout has no opinion on.
    Light and dark default to the system setting; the toggle in the top bar (theme.ts) sets an
    explicit data-theme attribute that overrides it either way. :not([data-theme="light"]) keeps
@@ -84,14 +84,14 @@ body {
 }
 
 /* Fills whatever body's own height:100dvh minus its padding-top leaves -- .admin-sidebar and
-   .admin-main (rl-flank rl-align-stretch, in the markup) stretch to fill this and neither grows
+   .admin-main (rl-row rl-nowrap rl-align-stretch, in the markup) stretch to fill this and neither grows
    past it, so a long page scrolls inside .admin-main's own overflow rather than carrying the
    topbar and sidebar away with it. */
 .admin-shell {
     height: 100%;
 }
 
-/* Column layout is rl-stack (in the markup) -- this is sizing and theme only. */
+/* Column layout is rl-column (in the markup) -- this is sizing and theme only. */
 .admin-sidebar {
     width: 200px;
     flex: none;
@@ -158,8 +158,8 @@ body {
     background: var(--admin-bg);
 }
 
-/* Fill-and-scroll (flex, min-height:0, overflow-y:auto) is rl-height-fill, in the markup -- this
-   is sizing and theme only. */
+/* Filling the row and scrolling are rl-width-fill and rl-scroll, in the markup -- this is sizing
+   and theme only. */
 .admin-main {
     min-width: 0;
     padding: 1.5rem;

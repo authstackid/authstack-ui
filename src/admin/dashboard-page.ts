@@ -81,8 +81,8 @@ export class AdminDashboardPage extends LitElement
     override render()
     {
         return html`
-            <div class="rl-stack rl-gap-2xl">
-                <div class="admin-dashboard-head rl-split rl-align-center rl-gap-l">
+            <div class="rl-column rl-gap-2xl">
+                <div class="admin-dashboard-head rl-row rl-justify-between rl-align-center rl-gap-l">
                     <h1>Dashboard</h1>
                     <select class="admin-select" @change=${this._onRange}>
                         ${RANGES.map(r => html`
@@ -104,7 +104,7 @@ export class AdminDashboardPage extends LitElement
     private _setupBanner()
     {
         return html`
-            <div class="admin-setup-banner rl-split rl-align-center rl-gap-m">
+            <div class="admin-setup-banner rl-row rl-justify-between rl-align-center rl-gap-m">
                 <span>No sign-up history yet — rebuild it from existing users' sign-up dates.</span>
                 <button type="button" ?disabled=${this._backfilling} @click=${this._onBackfill}>
                     ${this._backfilling ? 'Rebuilding…' : 'Rebuild sign-up history'}

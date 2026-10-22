@@ -132,9 +132,9 @@ export class AdminApp extends LitElement
                 </main>
             ` : nothing}
             ${view.kind === 'allowed' ? html`
-                <div class="admin-shell rl-flank rl-nowrap rl-align-stretch">
+                <div class="admin-shell rl-row rl-nowrap rl-align-stretch">
                     ${this._sidebar()}
-                    <main class="admin-main rl-height-fill">
+                    <main class="admin-main rl-width-fill rl-scroll">
                         ${this._page()}
                     </main>
                 </div>
@@ -145,13 +145,13 @@ export class AdminApp extends LitElement
     private _header()
     {
         return html`
-            <header class="admin-topbar rl-split rl-align-center">
-                <div class="rl-cluster rl-gap-m rl-align-center">
+            <header class="admin-topbar rl-row rl-justify-between rl-align-center">
+                <div class="rl-row rl-gap-m rl-align-center">
                     ${AUTHSTACK_MARK}
                     <span class="admin-topbar__name">AuthStack</span>
                     <span class="admin-topbar__label">ADMIN</span>
                 </div>
-                <div class="rl-cluster rl-gap-m rl-align-center">
+                <div class="rl-row rl-gap-m rl-align-center">
                     ${this._self ? html`<span class="admin-topbar__user">${this._self.name || this._self.email}</span>` : nothing}
                     <button class="admin-theme-btn" @click=${toggleTheme} aria-label="Toggle theme">
                         ${THEME_ICON}
@@ -166,8 +166,8 @@ export class AdminApp extends LitElement
         // The version sits beside the nav, not inside it — it is not one of its links, so it
         // stays out of the "Admin sections" landmark.
         return html`
-            <div class="admin-sidebar rl-stack rl-gap-xs">
-                <nav aria-label="Admin sections" class="rl-stack rl-gap-xs">
+            <div class="admin-sidebar rl-column rl-gap-xs">
+                <nav aria-label="Admin sections" class="rl-column rl-gap-xs">
                     ${this._link('/', 'Dashboard', DASHBOARD_ICON, this._route.page === 'dashboard')}
                     ${this._link('/users', 'Users', USERS_ICON, this._route.page === 'users' || this._route.page === 'user')}
                     ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config')}
