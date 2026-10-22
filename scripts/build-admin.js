@@ -38,8 +38,10 @@ await bundle.write({
 await bundle.close();
 
 // ── Copied from sibling repos ───────────────────────────────────────────────────────────────────
-const siblings = join(root, '..', '..', '..', '..');
-copyFileSync(join(siblings, 'relayout', 'dist', 'css', 'relayout.css'), join(assetsDir, 'relayout.css'));
+// authstack-ui sits at authstack/repos/authstack-ui, so three levels up is the folder holding
+// relayout and codesense.
+const siblings = join(root, '..', '..', '..');
+copyFileSync(join(siblings, 'relayout', 'repos', 'relayout', 'dist', 'css', 'relayout.css'), join(assetsDir, 'relayout.css'));
 copyFileSync(join(siblings, 'codesense', 'logos', 'dist', 'authstack-favicon.ico'), join(assetsDir, 'authstack-favicon.ico'));
 
 // ── Hand-authored ────────────────────────────────────────────────────────────────────────────
