@@ -101,7 +101,7 @@ export class AdminConfigPage extends LitElement
     private _providersSection()
     {
         return html`
-            <section class="rl-stack rl-gap-s">
+            <section class="rl-column rl-gap-s">
                 <p class="rl-color-text-muted">
                     The OAuth providers configured for this deployment. Client secrets are never
                     shown — only a fingerprint, so you can confirm two environments load the same
@@ -158,7 +158,7 @@ export class AdminConfigPage extends LitElement
     private _settingsSection(s: SettingsInfo)
     {
         return html`
-            <section class="rl-stack rl-gap-s">
+            <section class="rl-column rl-gap-s">
                 <h2>Session &amp; token settings</h2>
                 <table class="admin-table">
                     <tbody>

@@ -180,7 +180,7 @@ export class AdminUserDetailPage extends LitElement
                     </dd>
                 </dl>
 
-                <div class="rl-cluster rl-gap-s">
+                <div class="rl-row rl-gap-s">
                     ${this._user.lockedAt
                         ? html`<button class="admin-btn" ?disabled=${this._working} @click=${this._onUnlock}>Unlock</button>`
                         : html`<button class="admin-btn admin-btn--danger" ?disabled=${this._working} @click=${this._onLock}>Lock account</button>`}
