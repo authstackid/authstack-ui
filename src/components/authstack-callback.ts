@@ -10,7 +10,7 @@ import { navigate } from '../navigate.js';
  * The backend deliberately sends no message text — free text in a query string that this page then
  * renders would let anyone put their own words on the application's own domain, and a sign-in
  * failure screen is where that would be most convincing. So the code carries the meaning and the
- * copy lives here. `authstack-spec/openapi.yaml` holds the canonical wording for both sides.
+ * copy lives here. `spec/openapi.yaml` in the authstack repo holds the canonical wording for both sides.
  */
 const FAILURE_COPY: Record<string, string> = {
     // The identity could not be proven. Nothing is wrong technically, and retrying the same
