@@ -12,7 +12,7 @@ export { AuthStack, configure, signOut, getConfig } from './config.js';
 export type { AuthStackConfig, ProviderConfig, MagicLinkConfig, PasskeyConfig } from './config.js';
 
 // Auth manager — for advanced usage (token events, refresh, logout, license status, passkeys)
-export { authManager, createAuthenticatedFetch, PasskeyError } from './auth-manager.js';
+export { authManager, createAuthenticatedFetch, PasskeyError, RefreshError } from './auth-manager.js';
 // LicenseStatus is exported so apps using the SDK functions without components can render attribution themselves.
 export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult, LicenseStatus, PasskeyRegistration, PasskeyDevice } from './auth-manager.js';
 export { passkeysSupported, conditionalMediationSupported } from './webauthn.js';

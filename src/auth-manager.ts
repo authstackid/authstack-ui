@@ -45,6 +45,21 @@ export type ExchangeResult =
 export type LicenseStatus = 'ok' | 'unregistered' | 'expired';
 
 /**
+ * A session refresh the backend refused. `status` is the HTTP status: 401 means the session is
+ * gone (it expired, was revoked, or its passkey was removed), anything else is a fault that says
+ * nothing about the session. A refresh that never reached the backend throws the browser's own
+ * error instead.
+ */
+export class RefreshError extends Error
+{
+    constructor(readonly status: number, message: string)
+    {
+        super(message);
+        this.name = 'RefreshError';
+    }
+}
+
+/**
  * A passkey step that failed. `code` is the backend's error code (`code_invalid`,
  * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
  * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
@@ -84,6 +99,12 @@ interface AuthManagerConfig {
 // Every AuthStack endpoint sets this header, and the backend exposes it through CORS so
 // cross-origin apps can read it.
 const LICENSE_HEADER = 'X-AuthStack';
+
+// Set while the last sign-in in this browser was by passkey. The session's method isn't visible to
+// the page, and an expired session is gone from the backend, so this is what tells the resume
+// check to open the passkey prompt rather than the sign-in screen. It only picks the prompt: it
+// never grants access.
+const PASSKEY_SIGN_IN_KEY = 'authstack_passkey_sign_in';
 
 // ── AuthManager ───────────────────────────────────────────────────────────────
 
@@ -132,6 +153,12 @@ export class AuthManager extends EventTarget
     get isAuthenticated(): boolean { return this._state.status === 'authenticated'; }
     get error(): string | null { return this._state.error; }
     get state(): Readonly<AuthState> { return { ...this._state }; }
+    /** True when the last sign-in in this browser was by passkey. A hint kept in localStorage, so false when storage is blocked. */
+    get lastSignInWasPasskey(): boolean
+    {
+        try { return localStorage.getItem(PASSKEY_SIGN_IN_KEY) === 'true'; }
+        catch { return false; }
+    }
     /** License state last reported by the backend, or undefined until a response has reported it. */
     get licenseStatus(): LicenseStatus | undefined { return this._licenseStatus; }
 
@@ -204,6 +231,7 @@ export class AuthManager extends EventTarget
             this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
         else
             this.setTokens({ accessToken: data.accessToken! });
+        AuthManager._rememberPasskeySignIn(false);
         return { status: 'ok' };
     }
 
@@ -259,6 +287,7 @@ export class AuthManager extends EventTarget
             this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
         else
             this.setTokens(regData as TokenPair);
+        AuthManager._rememberPasskeySignIn(false);
     }
 
     /**
@@ -291,7 +320,7 @@ export class AuthManager extends EventTarget
             const body = await res.json().catch(() => ({})) as { message?: string };
             const message = body.message ?? `Refresh failed (${res.status})`;
             this._update({ status: 'error', accessToken: null, accessTokenInCookie: false, error: message });
-            throw new Error(message);
+            throw new RefreshError(res.status, message);
         }
 
         const refreshData = await res.json() as { accessToken?: string; accessTokenInCookie?: boolean };
@@ -514,6 +543,17 @@ export class AuthManager extends EventTarget
             this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
         else
             this.setTokens({ accessToken: tokens.accessToken! });
+        AuthManager._rememberPasskeySignIn(true);
+    }
+
+    private static _rememberPasskeySignIn(passkey: boolean): void
+    {
+        try
+        {
+            if (passkey) localStorage.setItem(PASSKEY_SIGN_IN_KEY, 'true');
+            else localStorage.removeItem(PASSKEY_SIGN_IN_KEY);
+        }
+        catch { /* storage blocked: an expired session then falls back to the sign-in screen */ }
     }
 
     /**
