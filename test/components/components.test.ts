@@ -1,10 +1,14 @@
-import { fixture, expect, html, elementUpdated } from '@open-wc/testing';
+import { fixture, expect, html, elementUpdated, waitUntil } from '@open-wc/testing';
 import '../../src/components/authstack-sign-in.js';
 import '../../src/components/authstack-callback.js';
 import '../../src/components/authstack-admin-open.js';
+import '../../src/components/authstack-passkey-sign-in.js';
+import '../../src/components/authstack-passkey-register.js';
 import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import type { AuthStackCallback } from '../../src/components/authstack-callback.js';
 import type { AuthStackAdminOpen } from '../../src/components/authstack-admin-open.js';
+import type { AuthStackPasskeySignIn } from '../../src/components/authstack-passkey-sign-in.js';
+import type { AuthStackPasskeyRegister } from '../../src/components/authstack-passkey-register.js';
 import { configure } from '../../src/config.js';
 import { authManager } from '../../src/auth-manager.js';
 
@@ -291,5 +295,111 @@ describe('<authstack-admin-open>', () =>
 
             expect(el.shadowRoot!.querySelector('.label')?.textContent?.trim()).to.equal('Open AuthStack');
         });
+    });
+});
+
+// ── <authstack-passkey-sign-in> and <authstack-passkey-register> ──────────────
+
+describe('passkeys', () =>
+{
+    const realFetch = window.fetch;
+    let requests: string[];
+
+    // Answers each passkey endpoint the way the backend would; login/begin's challenge only feeds
+    // the background autofill request, which no test completes.
+    function stubBackend(answers: Record<string, { status: number; body: unknown }> = {}): void
+    {
+        requests = [];
+        window.fetch = (async (input: RequestInfo | URL) =>
+        {
+            const path = String(input).replace('https://api.example.com/authstack', '');
+            requests.push(path);
+            const answer = answers[path]
+                ?? (path === '/passkey/login/begin'
+                    ? { status: 200, body: { challengeId: 'ch', options: { challenge: 'AAAA', rpId: 'localhost', allowCredentials: [], userVerification: 'required' } } }
+                    : { status: 200, body: {} });
+            return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'Content-Type': 'application/json' } });
+        }) as typeof window.fetch;
+    }
+
+    function configurePasskeys(): void
+    {
+        configure({
+            baseUrl: 'https://api.example.com/authstack',
+            mode: 'spa',
+            redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard' },
+            signInItems: [{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'google', label: 'Continue with Google' }],
+        });
+        authManager.clearAuth();
+    }
+
+    async function typeInto(input: HTMLInputElement, value: string): Promise<void>
+    {
+        input.value = value;
+        input.dispatchEvent(new InputEvent('input'));
+    }
+
+    beforeEach(() =>
+    {
+        stubBackend();
+        configurePasskeys();
+    });
+
+    afterEach(() =>
+    {
+        window.fetch = realFetch;
+        restoreUrl();
+    });
+
+    it('renders the passkey item with a field whose autofill can offer passkeys', async () =>
+    {
+        const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
+        await elementUpdated(el);
+
+        const passkey = el.querySelector('authstack-passkey-sign-in');
+        expect(passkey).to.exist;
+        expect(passkey!.querySelector('input')!.getAttribute('autocomplete')).to.equal('username webauthn');
+        expect(passkey!.querySelector('.authstack-passkey__sign-in .authstack-sign-in__label')?.textContent?.trim())
+            .to.equal('Sign in with a passkey');
+    });
+
+    it('asks for a code and moves to the code step', async () =>
+    {
+        const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
+        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-email')!, 'a@example.com');
+        await elementUpdated(el);
+
+        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
+        await waitUntil(() => el.querySelector('#authstack-passkey-code'));
+
+        expect(requests).to.include('/passkey/register/code');
+        expect(el.querySelector('.authstack-passkey__sent')?.textContent).to.include('a@example.com');
+    });
+
+    it('shows the wording for a wrong code', async () =>
+    {
+        stubBackend({ '/passkey/register/begin': { status: 400, body: { error: 'code_invalid', message: 'x' } } });
+        const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
+        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-email')!, 'a@example.com');
+        await elementUpdated(el);
+        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
+        await waitUntil(() => el.querySelector('#authstack-passkey-code'));
+
+        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-code')!, '000000');
+        await elementUpdated(el);
+        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
+        await waitUntil(() => el.querySelector('.authstack-passkey__error'));
+
+        expect(el.querySelector('.authstack-passkey__error')?.textContent?.trim())
+            .to.equal('That code is wrong or has expired. Check it, or send a new one.');
+    });
+
+    it('offers "Add a passkey" to a signed-in user', async () =>
+    {
+        const el = await fixture<AuthStackPasskeyRegister>(html`<authstack-passkey-register></authstack-passkey-register>`);
+        await elementUpdated(el);
+
+        expect(el.querySelector('.authstack-passkey-register__btn .authstack-sign-in__label')?.textContent?.trim())
+            .to.equal('Add a passkey');
     });
 });

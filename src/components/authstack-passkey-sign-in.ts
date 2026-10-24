@@ -1,0 +1,259 @@
+import { LitElement, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { authManager } from '../auth-manager.js';
+import { getConfig, type PasskeyConfig } from '../config.js';
+import { navigate } from '../navigate.js';
+import { conditionalMediationSupported } from '../webauthn.js';
+import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
+
+/**
+ * Passkey sign-in and sign-up. Rendered by <authstack-sign-in> for a `{ id: 'passkey' }` item, or
+ * on its own.
+ *
+ * - The email field's autofill offers the passkeys this device holds (conditional UI): one tap and
+ *   a biometric sign the user in, with nothing typed.
+ * - "Sign in with a passkey" opens the browser's own prompt, for when autofill doesn't appear. It
+ *   can also use a passkey on a phone, by QR code.
+ * - An email and "Continue with email" send a 6-digit code; entering it creates a passkey on this
+ *   device. That is sign-up for a new address, and the way back in for a known one whose devices
+ *   are gone.
+ */
+@customElement('authstack-passkey-sign-in')
+export class AuthStackPasskeySignIn extends LitElement
+{
+    @property({ attribute: false }) accessor config: PasskeyConfig = { id: 'passkey' };
+    @property({ type: Boolean, attribute: 'no-redirect' }) accessor noRedirect = false;
+    @state() private accessor _step: 'email' | 'code' = 'email';
+    @state() private accessor _busy = false;
+    @state() private accessor _email = '';
+    @state() private accessor _code = '';
+    @state() private accessor _error: string | null = null;
+
+    // The background request behind the autofill. Only one WebAuthn request can run at a time, so
+    // it is aborted before the prompt opens and restarted when the prompt is done.
+    private _autofill: AbortController | null = null;
+
+    override createRenderRoot(): HTMLElement
+    {
+        return this;
+    }
+
+    override firstUpdated(): void
+    {
+        // After the first render, so the field the autofill attaches to is already in the page.
+        void this.startAutofill();
+    }
+
+    override disconnectedCallback(): void
+    {
+        super.disconnectedCallback();
+        this.stopAutofill();
+    }
+
+    private async startAutofill(): Promise<void>
+    {
+        this.stopAutofill();
+        if (this._step !== 'email' || !getConfig() || !await conditionalMediationSupported()) return;
+
+        const controller = new AbortController();
+        this._autofill = controller;
+        try
+        {
+            await authManager.signInWithPasskey({ conditional: true, signal: controller.signal });
+            this.signedIn();
+        }
+        catch (err)
+        {
+            // Aborted on purpose: the prompt is opening, or the element is gone.
+            if (controller.signal.aborted) return;
+            this._error = passkeyFailureMessage(err);
+            // A passkey that didn't verify, or a challenge that expired while the page sat open,
+            // shouldn't leave the autofill dead for the next try.
+            if (this._error) void this.startAutofill();
+        }
+    }
+
+    private stopAutofill(): void
+    {
+        this._autofill?.abort();
+        this._autofill = null;
+    }
+
+    private async handleSignIn(): Promise<void>
+    {
+        this.stopAutofill();
+        this._busy = true;
+        this._error = null;
+        try
+        {
+            await authManager.signInWithPasskey();
+            this.signedIn();
+        }
+        catch (err)
+        {
+            this._error = passkeyFailureMessage(err);
+            void this.startAutofill();
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async handleSendCode(e?: Event): Promise<void>
+    {
+        e?.preventDefault();
+        const email = this._email.trim();
+        if (!email) return;
+
+        this._busy = true;
+        this._error = null;
+        try
+        {
+            await authManager.requestPasskeyCode(email);
+            this.stopAutofill();
+            this._code = '';
+            this._step = 'code';
+        }
+        catch (err)
+        {
+            this._error = passkeyFailureMessage(err);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async handleCreate(e: Event): Promise<void>
+    {
+        e.preventDefault();
+        if (!this._code.trim()) return;
+
+        this._busy = true;
+        this._error = null;
+        try
+        {
+            await authManager.registerPasskey({ email: this._email.trim(), code: this._code });
+            this.signedIn();
+        }
+        catch (err)
+        {
+            this._error = passkeyFailureMessage(err);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private handleChangeEmail(): void
+    {
+        this._step = 'email';
+        this._error = null;
+        // Back to the field the autofill attaches to, once it has rendered again.
+        void this.updateComplete.then(() => this.startAutofill());
+    }
+
+    private signedIn(): void
+    {
+        const config = getConfig();
+        if (!config || this.noRedirect) return;
+        navigate(config.redirects.signedIn, config.mode);
+    }
+
+    override render()
+    {
+        const error = this._error
+            ? html`<div class="authstack-passkey__error" role="alert">${this._error}</div>`
+            : nothing;
+
+        if (this._step === 'code')
+        {
+            return html`
+                <form class="authstack-passkey" @submit=${this.handleCreate} novalidate>
+                    <p class="authstack-passkey__sent">
+                        We sent a 6-digit code to <strong>${this._email.trim()}</strong>.
+                        Enter it to create a passkey on this device.
+                    </p>
+                    <div class="authstack-passkey__field">
+                        <label class="authstack-passkey__label" for="authstack-passkey-code">Code</label>
+                        <input
+                            id="authstack-passkey-code"
+                            class="authstack-passkey__input authstack-passkey__input--code"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            maxlength="7"
+                            .value=${this._code}
+                            @input=${(e: InputEvent) => { this._code = (e.target as HTMLInputElement).value; }}
+                            ?disabled=${this._busy}
+                            required />
+                    </div>
+                    ${error}
+                    <button
+                        class="authstack-passkey__submit"
+                        type="submit"
+                        ?disabled=${this._busy || !this._code.trim()}
+                        aria-busy=${this._busy ? 'true' : 'false'}>
+                        ${this._busy ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>` : nothing}
+                        Create passkey
+                    </button>
+                    <div class="authstack-passkey__actions">
+                        <button class="authstack-passkey__link" type="button" ?disabled=${this._busy} @click=${() => this.handleSendCode()}>
+                            Send a new code
+                        </button>
+                        <button class="authstack-passkey__link" type="button" ?disabled=${this._busy} @click=${this.handleChangeEmail}>
+                            Use a different email
+                        </button>
+                    </div>
+                </form>
+            `;
+        }
+
+        return html`
+            <button
+                class="authstack-sign-in__btn authstack-passkey__sign-in"
+                type="button"
+                ?disabled=${this._busy}
+                aria-busy=${this._busy ? 'true' : 'false'}
+                @click=${this.handleSignIn}>
+                <span class="authstack-sign-in__icon" aria-hidden="true">${PASSKEY_ICON}</span>
+                <span class="authstack-sign-in__label">${this.config.label ?? 'Sign in with a passkey'}</span>
+            </button>
+            <form class="authstack-passkey" @submit=${this.handleSendCode} novalidate>
+                <div class="authstack-passkey__field">
+                    <label class="authstack-passkey__label" for="authstack-passkey-email">
+                        ${this.config.emailLabel ?? 'Email'}
+                    </label>
+                    <!-- "webauthn" is what lets the browser offer passkeys in this field's autofill. -->
+                    <input
+                        id="authstack-passkey-email"
+                        class="authstack-passkey__input"
+                        type="email"
+                        name="email"
+                        autocomplete="username webauthn"
+                        .value=${this._email}
+                        @input=${(e: InputEvent) => { this._email = (e.target as HTMLInputElement).value; }}
+                        ?disabled=${this._busy}
+                        placeholder=${this.config.placeholder ?? 'you@example.com'} />
+                </div>
+                ${error}
+                <button
+                    class="authstack-passkey__submit"
+                    type="submit"
+                    ?disabled=${this._busy || !this._email.trim()}>
+                    ${this.config.continueLabel ?? 'Continue with email'}
+                </button>
+            </form>
+        `;
+    }
+}
+
+declare global
+{
+    interface HTMLElementTagNameMap
+    {
+        'authstack-passkey-sign-in': AuthStackPasskeySignIn;
+    }
+}

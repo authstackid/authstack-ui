@@ -1,9 +1,10 @@
 import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { getConfig, redirectIfSignedIn, type MagicLinkConfig } from '../config.js';
+import { getConfig, redirectIfSignedIn, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
+import './authstack-passkey-sign-in.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
     google: html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
@@ -252,6 +253,12 @@ export class AuthStackSignIn extends LitElement
                 return p.label
                     ? html`<div class="authstack-sign-in__divider"><span>${p.label}</span></div>`
                     : html`<hr class="authstack-sign-in__divider">`;
+            }
+
+            // Passkey item — its own element, since it runs a background request for the autofill.
+            if (p.id === 'passkey')
+            {
+                return html`<authstack-passkey-sign-in .config=${p as PasskeyConfig}></authstack-passkey-sign-in>`;
             }
 
             // Magic-link item — renders as an inline email form rather than a redirect button.

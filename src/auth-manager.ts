@@ -1,3 +1,13 @@
+import {
+    assertionToJson,
+    passkeysSupported,
+    registrationToJson,
+    toCreationOptions,
+    toRequestOptions,
+    type CreationOptionsJson,
+    type RequestOptionsJson,
+} from './webauthn.js';
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface AuthUser {
@@ -34,6 +44,30 @@ export type ExchangeResult =
  */
 export type LicenseStatus = 'ok' | 'unregistered' | 'expired';
 
+/**
+ * A passkey step that failed. `code` is the backend's error code (`code_invalid`,
+ * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
+ * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
+ * for the account, `not_supported` and `security` when the browser or the page's address can't
+ * use passkeys.
+ */
+export class PasskeyError extends Error
+{
+    constructor(readonly code: string, message: string)
+    {
+        super(message);
+        this.name = 'PasskeyError';
+    }
+}
+
+/** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
+export type PasskeyRegistration = 'signed-in' | 'added';
+
+interface RegistrationBegin {
+    challengeId: string;
+    options:     CreationOptionsJson;
+}
+
 interface AuthManagerConfig {
     baseUrl: string;
 }
@@ -62,6 +96,8 @@ export class AuthManager extends EventTarget
     private _licenseStatus: LicenseStatus | undefined = undefined;
     // Shared by concurrent callers so several components mounting together cost one request.
     private _licenseProbe: Promise<LicenseStatus | undefined> | undefined = undefined;
+    // A registration by email code whose prompt was dismissed — see registerPasskey.
+    private _pendingRegistration: { key: string; expiresAt: number; begin: RegistrationBegin } | null = null;
 
     // display only — server is the source of truth for authorization;
     // never gate access decisions on the client-side JWT payload.
@@ -274,6 +310,150 @@ export class AuthManager extends EventTarget
         catch { /* best-effort — clear state regardless */ }
 
         this.clearAuth();
+    }
+
+    /**
+     * Emails a 6-digit code that proves the address, for passkey sign-up.
+     * Calls POST {baseUrl}/passkey/register/code. The backend answers the same for every address.
+     * Throws PasskeyError (`rate_limited`, `invalid_email`) on failure.
+     */
+    async requestPasskeyCode(email: string): Promise<void>
+    {
+        await this._postPasskey('/passkey/register/code', { email });
+    }
+
+    /**
+     * Registers a passkey on this device. With an email and its code it signs the user in — a new
+     * account, or a returning user getting back in on a new device. With neither it adds the
+     * passkey to the signed-in user's account. Shows the browser's passkey prompt in between.
+     * Throws PasskeyError on failure.
+     */
+    async registerPasskey(proof?: { email: string; code: string }): Promise<PasskeyRegistration>
+    {
+        AuthManager._requirePasskeys();
+
+        // register/begin spends the code, so a dismissed prompt would otherwise need a new one. Its
+        // challenge stays valid until the options time out, so the same code re-opens the prompt.
+        const key = proof ? `${proof.email.trim().toLowerCase()}:${proof.code.replace(/\s/g, '')}` : null;
+        const pending = this._pendingRegistration;
+        this._pendingRegistration = null;
+        const reused = key && pending?.key === key && pending.expiresAt > Date.now() ? pending : null;
+
+        const begin = reused?.begin
+            ?? await this._postPasskey('/passkey/register/begin', proof ?? {}, { authenticated: !proof }) as RegistrationBegin;
+        const expiresAt = reused?.expiresAt ?? Date.now() + (begin.options.timeout ?? 0);
+
+        let credential: PublicKeyCredential;
+        try
+        {
+            credential = await this._runCeremony(() =>
+                navigator.credentials.create({ publicKey: toCreationOptions(begin.options) }));
+        }
+        catch (err)
+        {
+            if (key && err instanceof PasskeyError && err.code === 'cancelled')
+                this._pendingRegistration = { key, begin, expiresAt };
+            throw err;
+        }
+
+        const result = await this._postPasskey('/passkey/register/complete', {
+            challengeId: begin.challengeId,
+            credential:  registrationToJson(credential),
+        }, { authenticated: !proof });
+
+        if (!result) return 'added';
+        this._signedIn(result);
+        return 'signed-in';
+    }
+
+    /**
+     * Signs in with a passkey. No identifier: the browser offers whichever passkeys it holds for
+     * the site. With `conditional`, the request waits in the background and the passkeys appear in
+     * the autofill of a field marked `autocomplete="… webauthn"`; abort it through `signal` before
+     * starting another. Throws PasskeyError on failure.
+     */
+    async signInWithPasskey(options: { conditional?: boolean; signal?: AbortSignal } = {}): Promise<void>
+    {
+        AuthManager._requirePasskeys();
+
+        const begin = await this._postPasskey('/passkey/login/begin') as
+            { challengeId: string; options: RequestOptionsJson };
+
+        const credential = await this._runCeremony(() => navigator.credentials.get({
+            publicKey: toRequestOptions(begin.options),
+            mediation: options.conditional ? 'conditional' : 'optional',
+            signal:    options.signal,
+        }));
+
+        const result = await this._postPasskey('/passkey/login/complete', {
+            challengeId: begin.challengeId,
+            credential:  assertionToJson(credential),
+        });
+        this._signedIn(result!);
+    }
+
+    // Checked before begin, which would otherwise spend an email code on a browser that can't finish.
+    private static _requirePasskeys(): void
+    {
+        if (!passkeysSupported())
+            throw new PasskeyError('not_supported', 'This browser cannot use passkeys.');
+    }
+
+    private async _runCeremony(ceremony: () => Promise<Credential | null>): Promise<PublicKeyCredential>
+    {
+        try
+        {
+            const credential = await ceremony();
+            if (!credential) throw new PasskeyError('cancelled', 'No passkey was chosen.');
+            return credential as PublicKeyCredential;
+        }
+        catch (err)
+        {
+            if (err instanceof PasskeyError) throw err;
+            // The browser reports every outcome as a DOMException; its name is the only signal.
+            // NotAllowedError covers both a dismissed prompt and a timeout, which read the same.
+            const name = err instanceof DOMException ? err.name : '';
+            const code = name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled'
+                : name === 'InvalidStateError' ? 'already_registered'
+                : name === 'SecurityError' ? 'security'
+                : name === 'NotSupportedError' ? 'not_supported'
+                : 'passkey_invalid';
+            throw new PasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
+        }
+    }
+
+    /** POSTs to a passkey endpoint. Returns the parsed body, or null for 204. */
+    private async _postPasskey(path: string, body?: unknown, options: { authenticated?: boolean } = {}): Promise<unknown>
+    {
+        const headers = new Headers({ 'Content-Type': 'application/json' });
+        // Adding a passkey to the signed-in account: the backend reads the user from the access
+        // token, or from its cookie in cookie mode, which credentials: 'include' sends.
+        if (options.authenticated && this._state.accessToken)
+            headers.set('Authorization', `Bearer ${this._state.accessToken}`);
+
+        const res = await fetch(`${this._baseUrl}${path}`, {
+            method:      'POST',
+            headers,
+            credentials: 'include',
+            body:        JSON.stringify(body ?? {}),
+        });
+        this._recordLicense(res);
+
+        if (!res.ok)
+        {
+            const data = await res.json().catch(() => ({})) as { error?: string; message?: string };
+            throw new PasskeyError(data.error ?? 'passkey_failed', data.message ?? `Passkey request failed (${res.status})`);
+        }
+        return res.status === 204 ? null : await res.json();
+    }
+
+    private _signedIn(data: unknown): void
+    {
+        const tokens = data as { accessToken?: string; accessTokenInCookie?: boolean };
+        if (tokens.accessTokenInCookie)
+            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
+        else
+            this.setTokens({ accessToken: tokens.accessToken! });
     }
 
     /**
