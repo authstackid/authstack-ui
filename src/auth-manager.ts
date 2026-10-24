@@ -63,6 +63,15 @@ export class PasskeyError extends Error
 /** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
 export type PasskeyRegistration = 'signed-in' | 'added';
 
+/** One of the signed-in user's passkeys, as the list shows it. `name` is empty until they name it. */
+export interface PasskeyDevice
+{
+    credentialId: string;
+    name:         string;
+    createdAt:    string;
+    lastUsedAt:   string;
+}
+
 interface RegistrationBegin {
     challengeId: string;
     options:     CreationOptionsJson;
@@ -392,6 +401,38 @@ export class AuthManager extends EventTarget
         this._signedIn(result!);
     }
 
+    /**
+     * The signed-in user's passkeys, oldest first.
+     * Calls GET {baseUrl}/passkey/devices. Throws PasskeyError on failure (`sign_in_required`
+     * when there is no session).
+     */
+    async listPasskeys(): Promise<PasskeyDevice[]>
+    {
+        const data = await this._deviceRequest('GET', '/passkey/devices') as { devices: PasskeyDevice[] };
+        return data.devices;
+    }
+
+    /**
+     * Gives one of the signed-in user's passkeys a name, so they can tell them apart. 1 to 64
+     * characters. Calls PATCH {baseUrl}/passkey/devices/{credentialId}. Throws PasskeyError on
+     * failure (`invalid_name`, `passkey_not_found`).
+     */
+    async renamePasskey(credentialId: string, name: string): Promise<PasskeyDevice>
+    {
+        return await this._deviceRequest('PATCH', `/passkey/devices/${encodeURIComponent(credentialId)}`, { name }) as PasskeyDevice;
+    }
+
+    /**
+     * Removes one of the signed-in user's passkeys. It can no longer sign in, and the sessions it
+     * signed in are ended — a device that is still signed in with it is signed out at its next
+     * refresh. Calls DELETE {baseUrl}/passkey/devices/{credentialId}. Throws PasskeyError on
+     * failure (`passkey_not_found`).
+     */
+    async removePasskey(credentialId: string): Promise<void>
+    {
+        await this._deviceRequest('DELETE', `/passkey/devices/${encodeURIComponent(credentialId)}`);
+    }
+
     // Checked before begin, which would otherwise spend an email code on a browser that can't finish.
     private static _requirePasskeys(): void
     {
@@ -437,6 +478,25 @@ export class AuthManager extends EventTarget
             credentials: 'include',
             body:        JSON.stringify(body ?? {}),
         });
+        return this._passkeyResult(res);
+    }
+
+    /** A request to the signed-in user's passkey list. Through the authenticated fetch, so an
+     *  access token that expired while the page sat open is renewed and the request replayed. */
+    private async _deviceRequest(method: 'GET' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<unknown>
+    {
+        const res = await createAuthenticatedFetch(this)(`${this._baseUrl}${path}`, {
+            method,
+            headers:     body === undefined ? undefined : { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body:        body === undefined ? undefined : JSON.stringify(body),
+        });
+        return this._passkeyResult(res);
+    }
+
+    /** The parsed body of a passkey response, null for 204. Throws PasskeyError for a failure. */
+    private async _passkeyResult(res: Response): Promise<unknown>
+    {
         this._recordLicense(res);
 
         if (!res.ok)

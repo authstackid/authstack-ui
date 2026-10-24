@@ -4,6 +4,7 @@ import './components/authstack-register.js';
 import './components/authstack-admin-open.js';
 import './components/authstack-passkey-sign-in.js';
 import './components/authstack-passkey-register.js';
+import './components/authstack-device-manager.js';
 import { configure, getUser, redirectIfSignedIn, signOut, getConfig } from './config.js';
 import { authManager } from './auth-manager.js';
 
