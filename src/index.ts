@@ -16,3 +16,7 @@ export { authManager, createAuthenticatedFetch, PasskeyError, RefreshError } fro
 // LicenseStatus is exported so apps using the SDK functions without components can render attribution themselves.
 export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult, LicenseStatus, PasskeyRegistration, PasskeyDevice } from './auth-manager.js';
 export { passkeysSupported, conditionalMediationSupported } from './webauthn.js';
+
+// PRF helper — unlock a key the app keeps on the device with a passkey's PRF output; no sign-in in it
+export { prfSupported, createPrfCredential, getPrfOutput } from './prf.js';
+export type { PrfCredential, PrfUser, PrfOptions } from './prf.js';

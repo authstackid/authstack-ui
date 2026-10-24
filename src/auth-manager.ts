@@ -75,6 +75,33 @@ export class PasskeyError extends Error
     }
 }
 
+/**
+ * Runs one browser passkey prompt and returns its credential. Throws PasskeyError for every way it
+ * can end: `cancelled`, `already_registered`, `security`, `not_supported` or `passkey_invalid`.
+ */
+export async function runCeremony(ceremony: () => Promise<Credential | null>): Promise<PublicKeyCredential>
+{
+    try
+    {
+        const credential = await ceremony();
+        if (!credential) throw new PasskeyError('cancelled', 'No passkey was chosen.');
+        return credential as PublicKeyCredential;
+    }
+    catch (err)
+    {
+        if (err instanceof PasskeyError) throw err;
+        // The browser reports every outcome as a DOMException; its name is the only signal.
+        // NotAllowedError covers both a dismissed prompt and a timeout, which read the same.
+        const name = err instanceof DOMException ? err.name : '';
+        const code = name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled'
+            : name === 'InvalidStateError' ? 'already_registered'
+            : name === 'SecurityError' ? 'security'
+            : name === 'NotSupportedError' ? 'not_supported'
+            : 'passkey_invalid';
+        throw new PasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
+    }
+}
+
 /** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
 export type PasskeyRegistration = 'signed-in' | 'added';
 
@@ -384,7 +411,7 @@ export class AuthManager extends EventTarget
         let credential: PublicKeyCredential;
         try
         {
-            credential = await this._runCeremony(() =>
+            credential = await runCeremony(() =>
                 navigator.credentials.create({ publicKey: toCreationOptions(begin.options) }));
         }
         catch (err)
@@ -417,7 +444,7 @@ export class AuthManager extends EventTarget
         const begin = await this._postPasskey('/passkey/login/begin') as
             { challengeId: string; options: RequestOptionsJson };
 
-        const credential = await this._runCeremony(() => navigator.credentials.get({
+        const credential = await runCeremony(() => navigator.credentials.get({
             publicKey: toRequestOptions(begin.options),
             mediation: options.conditional ? 'conditional' : 'optional',
             signal:    options.signal,
@@ -467,29 +494,6 @@ export class AuthManager extends EventTarget
     {
         if (!passkeysSupported())
             throw new PasskeyError('not_supported', 'This browser cannot use passkeys.');
-    }
-
-    private async _runCeremony(ceremony: () => Promise<Credential | null>): Promise<PublicKeyCredential>
-    {
-        try
-        {
-            const credential = await ceremony();
-            if (!credential) throw new PasskeyError('cancelled', 'No passkey was chosen.');
-            return credential as PublicKeyCredential;
-        }
-        catch (err)
-        {
-            if (err instanceof PasskeyError) throw err;
-            // The browser reports every outcome as a DOMException; its name is the only signal.
-            // NotAllowedError covers both a dismissed prompt and a timeout, which read the same.
-            const name = err instanceof DOMException ? err.name : '';
-            const code = name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled'
-                : name === 'InvalidStateError' ? 'already_registered'
-                : name === 'SecurityError' ? 'security'
-                : name === 'NotSupportedError' ? 'not_supported'
-                : 'passkey_invalid';
-            throw new PasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
-        }
     }
 
     /** POSTs to a passkey endpoint. Returns the parsed body, or null for 204. */

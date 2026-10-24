@@ -21,6 +21,7 @@ const PASSKEY_COPY: Record<string, string> = {
     already_registered:    'This device already has a passkey for your account.',
     not_supported:         'This browser cannot use passkeys.',
     security:              'Passkeys are not available on this address.',
+    prf_unavailable:       'This passkey cannot unlock here on this device.',
 };
 
 const UNKNOWN_FAILURE = 'Something went wrong. Please try again.';
