@@ -1,0 +1,306 @@
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { customElement, query, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import { authManager, PasskeyError, type PasskeyDevice } from '../auth-manager.js';
+import { passkeyFailureMessage } from './passkey-ui.js';
+
+const MAX_NAME_LENGTH = 64;
+
+/**
+ * The signed-in user's passkeys: each one's name and when it was added and last used, with rename
+ * and remove. Removing a passkey is how a lost or stolen device loses access — it can't sign in
+ * again, and every device it signed in is signed out. Place it on an account page. It reloads
+ * itself when an <authstack-passkey-register> on the page adds a passkey, and dispatches
+ * `authstack-passkey-removed` (detail: the credential ID) after a removal.
+ */
+@customElement('authstack-device-manager')
+export class AuthStackDeviceManager extends LitElement
+{
+    @state() private accessor _devices: PasskeyDevice[] | null = null;
+    @state() private accessor _error: string | null = null;
+    @state() private accessor _renaming: string | null = null;
+    @state() private accessor _draft = '';
+    @state() private accessor _confirming: string | null = null;
+    @state() private accessor _busy: string | null = null;
+    @query('input[data-action="draft"]') private accessor _draftField!: HTMLInputElement | null;
+
+    override createRenderRoot(): HTMLElement
+    {
+        return this;
+    }
+
+    override connectedCallback(): void
+    {
+        super.connectedCallback();
+        document.addEventListener('authstack-passkey-added', this.handleAdded);
+        void this.load();
+    }
+
+    override disconnectedCallback(): void
+    {
+        super.disconnectedCallback();
+        document.removeEventListener('authstack-passkey-added', this.handleAdded);
+    }
+
+    // An arrow function: it is the listener, so it must keep `this` and be the same function to remove.
+    private readonly handleAdded = (): void =>
+    {
+        void this.load();
+    };
+
+    // After the render that shows the name field, so renaming starts with the cursor in it. Not at
+    // render time: the field isn't in the page yet.
+    protected override updated(changed: PropertyValues): void
+    {
+        if (changed.has('_renaming') && this._renaming !== null)
+        {
+            this._draftField?.focus();
+            this._draftField?.select();
+        }
+    }
+
+    private async load(): Promise<void>
+    {
+        // The page's silent refresh decides whether there is a session at all.
+        await authManager.ready;
+        try
+        {
+            this._devices = await authManager.listPasskeys();
+            this._error = null;
+        }
+        catch (err)
+        {
+            this._error = passkeyFailureMessage(err);
+        }
+    }
+
+    // One listener each on the list, not a closure per button: a button names its action in
+    // data-action, and its row names the passkey in data-credential-id.
+    private handleClick(e: Event): void
+    {
+        const button = (e.target as Element).closest<HTMLButtonElement>('button[data-action]');
+        const device = this.deviceOf(button);
+        if (!button || !device) return;
+
+        switch (button.dataset.action)
+        {
+            case 'rename':  this.startRename(device); break;
+            case 'save':    void this.saveRename(device); break;
+            case 'cancel':  this._renaming = null; break;
+            case 'remove':  this.startRemove(device); break;
+            case 'confirm': void this.confirmRemove(device); break;
+            case 'keep':    this._confirming = null; break;
+        }
+    }
+
+    private handleKeydown(e: KeyboardEvent): void
+    {
+        const input = (e.target as Element).closest<HTMLInputElement>('input[data-action="draft"]');
+        const device = this.deviceOf(input);
+        if (!input || !device) return;
+
+        if (e.key === 'Escape') this._renaming = null;
+        else if (e.key === 'Enter') void this.saveRename(device);
+    }
+
+    private handleInput(e: Event): void
+    {
+        const input = (e.target as Element).closest<HTMLInputElement>('input[data-action="draft"]');
+        if (input) this._draft = input.value;
+    }
+
+    private deviceOf(control: Element | null): PasskeyDevice | undefined
+    {
+        const id = control?.closest<HTMLElement>('[data-credential-id]')?.dataset.credentialId;
+        return this._devices?.find(d => d.credentialId === id);
+    }
+
+    private startRename(device: PasskeyDevice): void
+    {
+        this._confirming = null;
+        this._renaming = device.credentialId;
+        this._draft = device.name;
+        this._error = null;
+    }
+
+    private async saveRename(device: PasskeyDevice): Promise<void>
+    {
+        const name = this._draft.trim();
+        if (!name || name.length > MAX_NAME_LENGTH)
+        {
+            this._error = passkeyFailureMessage(new PasskeyError('invalid_name', ''));
+            return;
+        }
+
+        this._busy = device.credentialId;
+        this._error = null;
+        try
+        {
+            const renamed = await authManager.renamePasskey(device.credentialId, name);
+            this._devices = this._devices?.map(d => d.credentialId === renamed.credentialId ? renamed : d) ?? null;
+            this._renaming = null;
+        }
+        catch (err)
+        {
+            await this.handleFailure(err);
+        }
+        finally
+        {
+            this._busy = null;
+        }
+    }
+
+    private startRemove(device: PasskeyDevice): void
+    {
+        this._renaming = null;
+        this._confirming = device.credentialId;
+        this._error = null;
+    }
+
+    private async confirmRemove(device: PasskeyDevice): Promise<void>
+    {
+        this._busy = device.credentialId;
+        this._error = null;
+        try
+        {
+            await authManager.removePasskey(device.credentialId);
+            this._devices = this._devices?.filter(d => d.credentialId !== device.credentialId) ?? null;
+            this._confirming = null;
+            this.dispatchEvent(new CustomEvent('authstack-passkey-removed', {
+                bubbles:  true,
+                composed: true,
+                detail:   device.credentialId,
+            }));
+        }
+        catch (err)
+        {
+            await this.handleFailure(err);
+        }
+        finally
+        {
+            this._busy = null;
+        }
+    }
+
+    // A passkey that is already gone (removed on another device) leaves a stale row: reload.
+    private async handleFailure(err: unknown): Promise<void>
+    {
+        this._error = passkeyFailureMessage(err);
+        if (err instanceof PasskeyError && err.code === 'passkey_not_found')
+        {
+            this._renaming = null;
+            this._confirming = null;
+            await this.load();
+            this._error = passkeyFailureMessage(err);
+        }
+    }
+
+    private static label(device: PasskeyDevice): string
+    {
+        return device.name || 'Passkey';
+    }
+
+    private static date(iso: string): string
+    {
+        const date = new Date(iso);
+        return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+    }
+
+    private renderRename(device: PasskeyDevice)
+    {
+        const busy = this._busy === device.credentialId;
+        return html`
+            <div class="authstack-device-manager__edit">
+                <input
+                    class="authstack-passkey__input authstack-device-manager__input"
+                    type="text"
+                    data-action="draft"
+                    maxlength=${MAX_NAME_LENGTH}
+                    aria-label="Name for this passkey"
+                    placeholder="For example, Work laptop"
+                    .value=${this._draft}
+                    ?disabled=${busy}>
+                <button class="authstack-device-manager__btn authstack-device-manager__btn--primary" type="button"
+                    data-action="save" ?disabled=${busy}>Save</button>
+                <button class="authstack-device-manager__btn" type="button"
+                    data-action="cancel" ?disabled=${busy}>Cancel</button>
+            </div>
+        `;
+    }
+
+    private renderConfirm(device: PasskeyDevice)
+    {
+        const busy = this._busy === device.credentialId;
+        return html`
+            <div class="authstack-device-manager__confirm" role="group" aria-label="Confirm removing this passkey">
+                <span class="authstack-device-manager__warning">
+                    Remove it? Every device it signed in is signed out.
+                </span>
+                <button class="authstack-device-manager__btn authstack-device-manager__btn--danger" type="button"
+                    data-action="confirm" ?disabled=${busy}>Remove</button>
+                <button class="authstack-device-manager__btn" type="button"
+                    data-action="keep" ?disabled=${busy}>Keep</button>
+            </div>
+        `;
+    }
+
+    private renderActions(device: PasskeyDevice)
+    {
+        const name = AuthStackDeviceManager.label(device);
+        return html`
+            <div class="authstack-device-manager__actions">
+                <button class="authstack-device-manager__btn" type="button"
+                    data-action="rename" aria-label=${`Rename ${name}`}>Rename</button>
+                <button class="authstack-device-manager__btn" type="button"
+                    data-action="remove" aria-label=${`Remove ${name}`}>Remove</button>
+            </div>
+        `;
+    }
+
+    private renderDevice(device: PasskeyDevice)
+    {
+        return html`
+            <li class="authstack-device-manager__item" data-credential-id=${device.credentialId}>
+                <div class="authstack-device-manager__info">
+                    <span class="authstack-device-manager__name">${AuthStackDeviceManager.label(device)}</span>
+                    <span class="authstack-device-manager__meta">
+                        Added ${AuthStackDeviceManager.date(device.createdAt)} · Last used ${AuthStackDeviceManager.date(device.lastUsedAt)}
+                    </span>
+                </div>
+                ${this._renaming === device.credentialId
+                    ? this.renderRename(device)
+                    : this._confirming === device.credentialId
+                        ? this.renderConfirm(device)
+                        : this.renderActions(device)
+                }
+            </li>
+        `;
+    }
+
+    override render()
+    {
+        const devices = this._devices;
+        return html`
+            ${this._error ? html`<div class="authstack-passkey__error" role="alert">${this._error}</div>` : nothing}
+            ${devices === null
+                ? this._error ? nothing : html`<p class="authstack-device-manager__loading" role="status">Loading your passkeys…</p>`
+                : devices.length === 0
+                    ? html`<p class="authstack-device-manager__empty">You have no passkeys yet.</p>`
+                    : html`
+                        <ul class="authstack-device-manager__list" aria-label="Your passkeys"
+                            @click=${this.handleClick} @keydown=${this.handleKeydown} @input=${this.handleInput}>
+                            ${repeat(devices, d => d.credentialId, d => this.renderDevice(d))}
+                        </ul>
+                    `
+            }
+        `;
+    }
+}
+
+declare global
+{
+    interface HTMLElementTagNameMap
+    {
+        'authstack-device-manager': AuthStackDeviceManager;
+    }
+}

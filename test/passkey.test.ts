@@ -276,3 +276,103 @@ describe('signInWithPasskey', () =>
         await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
     });
 });
+
+// ── Managing passkeys ─────────────────────────────────────────────────────────
+
+describe('managing passkeys', () =>
+{
+    const DEVICE = { credentialId: 'AQID', name: 'Work laptop', createdAt: '2026-10-01T00:00:00Z', lastUsedAt: '2026-10-02T00:00:00Z' };
+    const noContent = { ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response;
+
+    function headerOf(fetchMock: ReturnType<typeof vi.fn>, call: number, name: string): string | null
+    {
+        return new Headers((fetchMock.mock.calls[call][1] as RequestInit).headers).get(name);
+    }
+
+    it('lists the passkeys with the access token', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [DEVICE] }));
+        vi.stubGlobal('fetch', fetchMock);
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'at-1' });
+
+        const devices = await manager.listPasskeys();
+
+        expect(devices).toEqual([DEVICE]);
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/passkey/devices`);
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('GET');
+        expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBeUndefined();
+        expect(headerOf(fetchMock, 0, 'Authorization')).toBe('Bearer at-1');
+    });
+
+    it('renames one by its credential ID, URL-encoded, and returns it', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ ...DEVICE, name: 'Phone' }));
+        vi.stubGlobal('fetch', fetchMock);
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'at-1' });
+
+        const renamed = await manager.renamePasskey('a/b+c', 'Phone');
+
+        expect(renamed.name).toBe('Phone');
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/passkey/devices/a%2Fb%2Bc`);
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PATCH');
+        expect(bodyOf(fetchMock, 0)).toEqual({ name: 'Phone' });
+        expect(headerOf(fetchMock, 0, 'Content-Type')).toBe('application/json');
+    });
+
+    it('removes one with a DELETE and no body', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValueOnce(noContent);
+        vi.stubGlobal('fetch', fetchMock);
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'at-1' });
+
+        await manager.removePasskey('AQID');
+
+        expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/passkey/devices/AQID`);
+        expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('DELETE');
+        expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBeUndefined();
+    });
+
+    it('renews an expired access token and replays the request once', async () =>
+    {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(jsonResponse({ error: 'sign_in_required', message: 'Sign in first.' }, 401))
+            .mockResolvedValueOnce(jsonResponse({ accessToken: 'at-2' }))
+            .mockResolvedValueOnce(jsonResponse({ devices: [DEVICE] }));
+        vi.stubGlobal('fetch', fetchMock);
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'expired' });
+
+        const devices = await manager.listPasskeys();
+
+        expect(devices).toEqual([DEVICE]);
+        expect(fetchMock.mock.calls[1][0]).toBe(`${BASE}/refresh`);
+        expect(headerOf(fetchMock, 2, 'Authorization')).toBe('Bearer at-2');
+    });
+
+    it('carries the backend error code', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(
+            jsonResponse({ error: 'passkey_not_found', message: 'gone' }, 404)));
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'at-1' });
+
+        const error = await manager.removePasskey('AQID').catch(e => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error.code).toBe('passkey_not_found');
+    });
+
+    it('works in cookie mode, where there is no token to send', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [] }));
+        vi.stubGlobal('fetch', fetchMock);
+
+        await makeManager().listPasskeys();
+
+        expect(headerOf(fetchMock, 0, 'Authorization')).toBeNull();
+        expect((fetchMock.mock.calls[0][1] as RequestInit).credentials).toBe('include');
+    });
+});
