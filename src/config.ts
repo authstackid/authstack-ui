@@ -28,6 +28,18 @@ export interface MagicLinkConfig {
     submitLabel?: string;
 }
 
+// When added to signInItems, renders <authstack-passkey-sign-in>: an email field whose autofill
+// offers the passkeys this device holds, a "Sign in with a passkey" button for the browser's own
+// prompt (which can also use a phone's passkey by QR code), and sign-up by an emailed code.
+// label = the button text, emailLabel = the field label, continueLabel = the sign-up button text.
+export interface PasskeyConfig {
+    id:             'passkey';
+    label?:         string;
+    emailLabel?:    string;
+    placeholder?:   string;
+    continueLabel?: string;
+}
+
 export interface AuthStackConfig {
     baseUrl:   string;
     mode?:     'spa' | 'hash' | 'mpa';
@@ -37,7 +49,7 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig)[];
+    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | PasskeyConfig)[];
     registerItems?: RegisterItemConfig[];
 }
 
