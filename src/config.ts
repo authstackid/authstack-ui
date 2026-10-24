@@ -1,5 +1,6 @@
 import { authManager } from './auth-manager.js';
 import { navigate } from './navigate.js';
+import { stopWatchingResume, watchResume } from './resume.js';
 
 export interface ProviderConfig {
     id:    string;
@@ -51,6 +52,11 @@ export interface AuthStackConfig {
     };
     signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | PasskeyConfig)[];
     registerItems?: RegisterItemConfig[];
+    // Check the session when the app comes back to the foreground, for apps that should lock when
+    // the user leaves. An expired session opens the passkey prompt for a passkey user and the
+    // signedOut page for everyone else. How long a session lasts is the backend's
+    // SessionIdleMinutes and SessionAbsoluteMinutes, for every sign-in method.
+    reauthOnResume?: boolean;
 }
 
 type ResolvedConfig = AuthStackConfig & { mode: 'spa' | 'hash' | 'mpa' };
@@ -65,11 +71,21 @@ export function configure(config: AuthStackConfig): void
         mode: config.mode ?? 'spa',
     };
     authManager.configure({ baseUrl: _config.baseUrl });
+
+    if (config.reauthOnResume) watchResume(showSignInScreen);
+    else stopWatchingResume();
 }
 
 export function getConfig(): ResolvedConfig | null
 {
     return _config;
+}
+
+// Where a lost session lands: the page signOut() goes to, which is where an app puts its sign-in.
+function showSignInScreen(): void
+{
+    const config = getConfig();
+    if (config) navigate(config.redirects.signedOut ?? '/', config.mode);
 }
 
 export function getUser() { return authManager.user; }
