@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { adminApi } from './admin-api.js';
-import { adminNavigate } from './admin-router.js';
+import { adminHref, adminLinkClick } from './admin-router.js';
 
 interface IdentityRow
 {
@@ -150,16 +150,15 @@ export class AdminUserDetailPage extends LitElement
         return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
     }
 
-    private _backToUsers(e: Event): void
+    private _backToUsers(e: MouseEvent): void
     {
-        e.preventDefault();
-        adminNavigate('/users');
+        adminLinkClick(e, '/users');
     }
 
     override render()
     {
         return html`
-            <a href="#" @click=${this._backToUsers}>&larr; Users</a>
+            <a href=${adminHref('/users')} @click=${this._backToUsers}>&larr; Users</a>
 
             ${this._loading ? html`<p>Loading…</p>` : nothing}
             ${this._notFound ? html`<p>No such user.</p>` : nothing}
