@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
 import { getConfig, type PasskeyConfig } from '../config.js';
 import { navigate } from '../navigate.js';
+import type { PrfOutputHandler } from '../prf.js';
 import { conditionalMediationSupported } from '../webauthn.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
 
@@ -17,12 +18,17 @@ import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
  * - An email and "Continue with email" send a 6-digit code; entering it creates a passkey on this
  *   device. That is sign-up for a new address, and the way back in for a known one whose devices
  *   are gone.
+ *
+ * With `EnablePrf` on the backend, `onPrfOutput` gets the passkey's PRF output after each sign-in
+ * and sign-up, before the page moves on. It can also be set as `onPrfOutput` on the item in
+ * `signInItems`, for the element <authstack-sign-in> renders.
  */
 @customElement('authstack-passkey-sign-in')
 export class AuthStackPasskeySignIn extends LitElement
 {
     @property({ attribute: false }) accessor config: PasskeyConfig = { id: 'passkey' };
     @property({ type: Boolean, attribute: 'no-redirect' }) accessor noRedirect = false;
+    @property({ attribute: false }) accessor onPrfOutput: PrfOutputHandler | undefined;
     @state() private accessor _step: 'email' | 'code' = 'email';
     @state() private accessor _busy = false;
     @state() private accessor _email = '';
@@ -59,7 +65,7 @@ export class AuthStackPasskeySignIn extends LitElement
         this._autofill = controller;
         try
         {
-            await authManager.signInWithPasskey({ conditional: true, signal: controller.signal });
+            await authManager.signInWithPasskey({ conditional: true, signal: controller.signal, onPrfOutput: this.prfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -86,7 +92,7 @@ export class AuthStackPasskeySignIn extends LitElement
         this._error = null;
         try
         {
-            await authManager.signInWithPasskey();
+            await authManager.signInWithPasskey({ onPrfOutput: this.prfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -134,7 +140,7 @@ export class AuthStackPasskeySignIn extends LitElement
         this._error = null;
         try
         {
-            await authManager.registerPasskey({ email: this._email.trim(), code: this._code });
+            await authManager.registerPasskey({ email: this._email.trim(), code: this._code }, { onPrfOutput: this.prfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -153,6 +159,11 @@ export class AuthStackPasskeySignIn extends LitElement
         this._error = null;
         // Back to the field the autofill attaches to, once it has rendered again.
         void this.updateComplete.then(() => this.startAutofill());
+    }
+
+    private get prfOutputHandler(): PrfOutputHandler | undefined
+    {
+        return this.onPrfOutput ?? this.config.onPrfOutput;
     }
 
     private signedIn(): void

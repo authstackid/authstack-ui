@@ -1,6 +1,10 @@
+import { PasskeyError, runCeremony } from './ceremony.js';
+import { getPrfOutput, prfOutputOf, type PrfOutputHandler } from './prf.js';
 import {
     assertionToJson,
+    bytesToBase64Url,
     passkeysSupported,
+    prfSaltOf,
     registrationToJson,
     toCreationOptions,
     toRequestOptions,
@@ -59,48 +63,8 @@ export class RefreshError extends Error
     }
 }
 
-/**
- * A passkey step that failed. `code` is the backend's error code (`code_invalid`,
- * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
- * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
- * for the account, `not_supported` and `security` when the browser or the page's address can't
- * use passkeys.
- */
-export class PasskeyError extends Error
-{
-    constructor(readonly code: string, message: string)
-    {
-        super(message);
-        this.name = 'PasskeyError';
-    }
-}
-
-/**
- * Runs one browser passkey prompt and returns its credential. Throws PasskeyError for every way it
- * can end: `cancelled`, `already_registered`, `security`, `not_supported` or `passkey_invalid`.
- */
-export async function runCeremony(ceremony: () => Promise<Credential | null>): Promise<PublicKeyCredential>
-{
-    try
-    {
-        const credential = await ceremony();
-        if (!credential) throw new PasskeyError('cancelled', 'No passkey was chosen.');
-        return credential as PublicKeyCredential;
-    }
-    catch (err)
-    {
-        if (err instanceof PasskeyError) throw err;
-        // The browser reports every outcome as a DOMException; its name is the only signal.
-        // NotAllowedError covers both a dismissed prompt and a timeout, which read the same.
-        const name = err instanceof DOMException ? err.name : '';
-        const code = name === 'NotAllowedError' || name === 'AbortError' ? 'cancelled'
-            : name === 'InvalidStateError' ? 'already_registered'
-            : name === 'SecurityError' ? 'security'
-            : name === 'NotSupportedError' ? 'not_supported'
-            : 'passkey_invalid';
-        throw new PasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
-    }
-}
+// PasskeyError lives with the prompt it describes; it is exported from here too, where it always was.
+export { PasskeyError };
 
 /** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
 export type PasskeyRegistration = 'signed-in' | 'added';
@@ -391,9 +355,18 @@ export class AuthManager extends EventTarget
      * Registers a passkey on this device. With an email and its code it signs the user in — a new
      * account, or a returning user getting back in on a new device. With neither it adds the
      * passkey to the signed-in user's account. Shows the browser's passkey prompt in between.
+     *
+     * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
+     * passkey's output once the passkey is registered. An authenticator that returns only "PRF is
+     * on" at creation costs one more prompt, for the output; if the person dismisses it the
+     * registration still stands and the handler isn't called.
+     *
      * Throws PasskeyError on failure.
      */
-    async registerPasskey(proof?: { email: string; code: string }): Promise<PasskeyRegistration>
+    async registerPasskey(
+        proof?: { email: string; code: string },
+        options: { onPrfOutput?: PrfOutputHandler } = {},
+    ): Promise<PasskeyRegistration>
     {
         AuthManager._requirePasskeys();
 
@@ -426,18 +399,30 @@ export class AuthManager extends EventTarget
             credential:  registrationToJson(credential),
         }, { authenticated: !proof });
 
-        if (!result) return 'added';
-        this._signedIn(result);
-        return 'signed-in';
+        if (result) this._signedIn(result);
+
+        if (options.onPrfOutput)
+        {
+            const output = await AuthManager._prfOutputAtRegistration(credential, begin.options);
+            if (output) await options.onPrfOutput(output, bytesToBase64Url(credential.rawId));
+        }
+        return result ? 'signed-in' : 'added';
     }
 
     /**
      * Signs in with a passkey. No identifier: the browser offers whichever passkeys it holds for
      * the site. With `conditional`, the request waits in the background and the passkeys appear in
      * the autofill of a field marked `autocomplete="… webauthn"`; abort it through `signal` before
-     * starting another. Throws PasskeyError on failure.
+     * starting another.
+     *
+     * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
+     * passkey's output once the user is signed in, and the returned promise waits for it.
+     *
+     * Throws PasskeyError on failure.
      */
-    async signInWithPasskey(options: { conditional?: boolean; signal?: AbortSignal } = {}): Promise<void>
+    async signInWithPasskey(
+        options: { conditional?: boolean; signal?: AbortSignal; onPrfOutput?: PrfOutputHandler } = {},
+    ): Promise<void>
     {
         AuthManager._requirePasskeys();
 
@@ -455,6 +440,13 @@ export class AuthManager extends EventTarget
             credential:  assertionToJson(credential),
         });
         this._signedIn(result!);
+
+        // Only when the backend asked for PRF, as at registration: with EnablePrf off nothing changes.
+        if (options.onPrfOutput && prfSaltOf(begin.options))
+        {
+            const output = prfOutputOf(credential);
+            if (output) await options.onPrfOutput(output, bytesToBase64Url(credential.rawId));
+        }
     }
 
     /**
@@ -494,6 +486,33 @@ export class AuthManager extends EventTarget
     {
         if (!passkeysSupported())
             throw new PasskeyError('not_supported', 'This browser cannot use passkeys.');
+    }
+
+    // The output a new passkey gives, or undefined when the backend didn't ask for PRF or the
+    // authenticator has none. Some authenticators can't evaluate PRF at creation and return only
+    // `enabled`: the output then takes one `get` for the new passkey.
+    private static async _prfOutputAtRegistration(
+        credential: PublicKeyCredential,
+        options: CreationOptionsJson,
+    ): Promise<Uint8Array<ArrayBuffer> | undefined>
+    {
+        const salt = prfSaltOf(options);
+        if (!salt) return undefined;
+
+        const output = prfOutputOf(credential);
+        if (output || !credential.getClientExtensionResults().prf?.enabled) return output;
+
+        try
+        {
+            return await getPrfOutput(bytesToBase64Url(credential.rawId), salt, { rpId: options.rp.id });
+        }
+        catch (err)
+        {
+            // The passkey is registered and the user is signed in; a dismissed second prompt only
+            // means no output this time. The next sign-in with the passkey gives it.
+            if (err instanceof PasskeyError) return undefined;
+            throw err;
+        }
     }
 
     /** POSTs to a passkey endpoint. Returns the parsed body, or null for 204. */
