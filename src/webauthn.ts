@@ -12,6 +12,7 @@ export interface CreationOptionsJson {
     attestation?:            AttestationConveyancePreference;
     authenticatorSelection?: AuthenticatorSelectionCriteria;
     excludeCredentials?:     CredentialDescriptorJson[];
+    extensions?:             ExtensionInputsJson;
 }
 
 export interface RequestOptionsJson {
@@ -20,6 +21,12 @@ export interface RequestOptionsJson {
     rpId?:             string;
     allowCredentials?: CredentialDescriptorJson[];
     userVerification?: UserVerificationRequirement;
+    extensions?:       ExtensionInputsJson;
+}
+
+/** The extensions the backend asks for. Only PRF, whose salt travels as base64url like every other binary field. */
+export interface ExtensionInputsJson {
+    prf?: { eval?: { first: string } };
 }
 
 export interface CredentialDescriptorJson {
@@ -73,6 +80,26 @@ function toDescriptor(json: CredentialDescriptorJson): PublicKeyCredentialDescri
     return { type: json.type, id: base64UrlToBytes(json.id), transports: json.transports };
 }
 
+function toExtensions(json: ExtensionInputsJson | undefined): AuthenticationExtensionsClientInputs | undefined
+{
+    const salt = json?.prf?.eval?.first;
+    return salt === undefined ? undefined : { prf: { eval: { first: base64UrlToBytes(salt) } } };
+}
+
+/** The PRF salt the backend asked for, or undefined when it didn't ask for PRF. */
+export function prfSaltOf(options: { extensions?: ExtensionInputsJson }): Uint8Array<ArrayBuffer> | undefined
+{
+    const salt = options.extensions?.prf?.eval?.first;
+    return salt === undefined ? undefined : base64UrlToBytes(salt);
+}
+
+// The PRF output stays in the browser: the backend gets `prf.enabled` and no `results`.
+function extensionResultsToJson(credential: PublicKeyCredential): AuthenticationExtensionsClientOutputs
+{
+    const { prf, ...others } = credential.getClientExtensionResults();
+    return prf ? { ...others, prf: { enabled: prf.enabled } } : others;
+}
+
 /** register/begin's options, in the form navigator.credentials.create() takes. */
 export function toCreationOptions(json: CreationOptionsJson): PublicKeyCredentialCreationOptions
 {
@@ -85,6 +112,7 @@ export function toCreationOptions(json: CreationOptionsJson): PublicKeyCredentia
         attestation:            json.attestation,
         authenticatorSelection: json.authenticatorSelection,
         excludeCredentials:     (json.excludeCredentials ?? []).map(toDescriptor),
+        extensions:             toExtensions(json.extensions),
     };
 }
 
@@ -97,6 +125,7 @@ export function toRequestOptions(json: RequestOptionsJson): PublicKeyCredentialR
         rpId:             json.rpId,
         allowCredentials: (json.allowCredentials ?? []).map(toDescriptor),
         userVerification: json.userVerification,
+        extensions:       toExtensions(json.extensions),
     };
 }
 
@@ -114,7 +143,7 @@ export function registrationToJson(credential: PublicKeyCredential): Registratio
             // Missing in some older browsers; the backend doesn't need it.
             transports:        response.getTransports?.() ?? [],
         },
-        clientExtensionResults: credential.getClientExtensionResults(),
+        clientExtensionResults: extensionResultsToJson(credential),
     };
 }
 
@@ -132,7 +161,7 @@ export function assertionToJson(credential: PublicKeyCredential): AssertionJson
             signature:         bytesToBase64Url(response.signature),
             userHandle:        response.userHandle ? bytesToBase64Url(response.userHandle) : null,
         },
-        clientExtensionResults: credential.getClientExtensionResults(),
+        clientExtensionResults: extensionResultsToJson(credential),
     };
 }
 

@@ -54,6 +54,17 @@ const ASSERTED = {
     getClientExtensionResults: () => ({}),
 };
 
+// What a backend with EnablePrf adds to both options: the app's salt, base64url.
+const SALT = new Uint8Array([1, 2, 3, 4]);
+const PRF_EXTENSIONS = { prf: { eval: { first: bytesToBase64Url(SALT) } } };
+const PRF_CREATION_OPTIONS = { ...CREATION_OPTIONS, extensions: PRF_EXTENSIONS };
+const PRF_REQUEST_OPTIONS = { ...REQUEST_OPTIONS, extensions: PRF_EXTENSIONS };
+
+function withPrf<T extends object>(credential: T, prf: { enabled?: boolean; results?: { first: ArrayBuffer } }): T
+{
+    return { ...credential, getClientExtensionResults: () => ({ prf }) };
+}
+
 function stubBrowser(credentials: { create?: () => Promise<unknown>; get?: (o: unknown) => Promise<unknown> })
 {
     vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
@@ -108,6 +119,15 @@ describe('toCreationOptions', () =>
         expect([...new Uint8Array(options.excludeCredentials![0].id as ArrayBuffer)]).toEqual([7, 7]);
         expect(options.authenticatorSelection?.residentKey).toBe('required');
     });
+
+    it('decodes the PRF salt, and asks for no extension when the backend did not', () =>
+    {
+        const withPrf = toCreationOptions(PRF_CREATION_OPTIONS as never);
+        const without = toCreationOptions(CREATION_OPTIONS as never);
+
+        expect([...new Uint8Array(withPrf.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
+        expect(without.extensions).toBeUndefined();
+    });
 });
 
 describe('toRequestOptions', () =>
@@ -120,6 +140,15 @@ describe('toRequestOptions', () =>
         expect(options.rpId).toBe('example.com');
         expect(options.userVerification).toBe('required');
         expect(options.allowCredentials).toEqual([]);
+    });
+
+    it('decodes the PRF salt, and asks for no extension when the backend did not', () =>
+    {
+        const withPrf = toRequestOptions(PRF_REQUEST_OPTIONS as never);
+        const without = toRequestOptions(REQUEST_OPTIONS as never);
+
+        expect([...new Uint8Array(withPrf.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
+        expect(without.extensions).toBeUndefined();
     });
 });
 
@@ -274,6 +303,260 @@ describe('signInWithPasskey', () =>
         stubBrowser({});
 
         await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+    });
+});
+
+// ── PRF at registration and sign-in ───────────────────────────────────────────
+
+describe('passkey PRF output', () =>
+{
+    const OUTPUT = [9, 8, 7, 6];
+    const NO_CONTENT = { ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response;
+    let fetchMock: ReturnType<typeof vi.fn>;
+
+    function mockBackend(options: unknown, complete: Response, challengeId = 'ch-1'): void
+    {
+        fetchMock = vi.fn()
+            .mockResolvedValueOnce(jsonResponse({ challengeId, options }))
+            .mockResolvedValueOnce(complete);
+        vi.stubGlobal('fetch', fetchMock);
+    }
+
+    function outputOf(call: unknown): number[]
+    {
+        return [...(call as Uint8Array)];
+    }
+
+    describe('registerPasskey', () =>
+    {
+        const PROOF = { email: 'a@example.com', code: '123456' };
+
+        it('asks the authenticator for the salt', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({});
+
+            await makeManager().registerPasskey(PROOF, { onPrfOutput: vi.fn() });
+
+            const created = browser.create.mock.calls[0] as unknown as [CredentialCreationOptions];
+            expect([...new Uint8Array(created[0].publicKey!.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
+        });
+
+        it('hands over the output the authenticator gave at creation, once the user is signed in', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
+            const manager = makeManager();
+            const seen: unknown[] = [];
+
+            await manager.registerPasskey(PROOF, {
+                onPrfOutput: (output, credentialId) =>
+                {
+                    seen.push({ output: outputOf(output), credentialId, signedIn: manager.isAuthenticated, requests: fetchMock.mock.calls.length });
+                },
+            });
+
+            expect(seen).toEqual([{ output: OUTPUT, credentialId: 'AQID', signedIn: true, requests: 2 }]);
+            expect(browser.get).not.toHaveBeenCalled();
+        });
+
+        it('sends the backend prf.enabled and never the output', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
+
+            await makeManager().registerPasskey(PROOF, { onPrfOutput: vi.fn() });
+
+            const sent = (fetchMock.mock.calls[1][1] as RequestInit).body as string;
+            expect(bodyOf(fetchMock, 1)).toMatchObject({ credential: { clientExtensionResults: { prf: { enabled: true } } } });
+            expect(sent).not.toContain('results');
+        });
+
+        it('runs one follow-up get for the new passkey when the authenticator returned only prf.enabled', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({
+                create: async () => withPrf(CREATED, { enabled: true }),
+                get:    async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }),
+            });
+            const handler = vi.fn();
+
+            await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+
+            expect(browser.get).toHaveBeenCalledOnce();
+            const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
+            expect(request.rpId).toBe('example.com');
+            expect(request.userVerification).toBe('required');
+            expect(request.allowCredentials).toHaveLength(1);
+            expect([...new Uint8Array(request.allowCredentials![0].id as ArrayBuffer)]).toEqual([1, 2, 3]);
+            expect([...new Uint8Array(request.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
+            expect(handler).toHaveBeenCalledOnce();
+            expect(outputOf(handler.mock.calls[0][0])).toEqual(OUTPUT);
+            expect(handler.mock.calls[0][1]).toBe('AQID');
+        });
+
+        it('keeps the registration when the follow-up prompt is dismissed, and gives no output', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            stubBrowser({
+                create: async () => withPrf(CREATED, { enabled: true }),
+                get:    async () => { throw new DOMException('dismissed', 'NotAllowedError'); },
+            });
+            const handler = vi.fn();
+            const manager = makeManager();
+
+            const result = await manager.registerPasskey(PROOF, { onPrfOutput: handler });
+
+            expect(result).toBe('signed-in');
+            expect(manager.isAuthenticated).toBe(true);
+            expect(handler).not.toHaveBeenCalled();
+        });
+
+        it('gives an app that is already signed in the output too', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, NO_CONTENT);
+            stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
+            const manager = makeManager();
+            manager.setTokens({ accessToken: 'existing' });
+            const handler = vi.fn();
+
+            const result = await manager.registerPasskey(undefined, { onPrfOutput: handler });
+
+            expect(result).toBe('added');
+            expect(outputOf(handler.mock.calls[0][0])).toEqual(OUTPUT);
+        });
+
+        it('asks for nothing and gives nothing when the backend did not ask for PRF', async () =>
+        {
+            mockBackend(CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
+            const handler = vi.fn();
+
+            await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+
+            const created = browser.create.mock.calls[0] as unknown as [CredentialCreationOptions];
+            expect(created[0].publicKey!.extensions).toBeUndefined();
+            expect(handler).not.toHaveBeenCalled();
+        });
+
+        it('gives nothing, and prompts no second time, when the browser has no PRF', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({});
+            const handler = vi.fn();
+
+            const result = await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+
+            expect(result).toBe('signed-in');
+            expect(browser.get).not.toHaveBeenCalled();
+            expect(handler).not.toHaveBeenCalled();
+        });
+
+        it('does not prompt a second time for an app that takes no output', async () =>
+        {
+            mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
+            const browser = stubBrowser({ create: async () => withPrf(CREATED, { enabled: true }) });
+
+            await makeManager().registerPasskey(PROOF);
+
+            expect(browser.get).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('signInWithPasskey', () =>
+    {
+        it('asks the authenticator for the salt', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            const browser = stubBrowser({});
+
+            await makeManager().signInWithPasskey({ onPrfOutput: vi.fn() });
+
+            const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
+            expect([...new Uint8Array(request.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
+        });
+
+        it('hands over the output once the user is signed in, and waits for the handler', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
+            const manager = makeManager();
+            const seen: unknown[] = [];
+            let finished = false;
+
+            await manager.signInWithPasskey({
+                onPrfOutput: async (output, credentialId) =>
+                {
+                    seen.push({ output: outputOf(output), credentialId, signedIn: manager.isAuthenticated, requests: fetchMock.mock.calls.length });
+                    await new Promise(resolve => setTimeout(resolve, 5));
+                    finished = true;
+                },
+            });
+
+            expect(seen).toEqual([{ output: OUTPUT, credentialId: 'AQID', signedIn: true, requests: 2 }]);
+            expect(finished).toBe(true);
+        });
+
+        it('hands over the output of the autofill request too', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
+            const handler = vi.fn();
+
+            await makeManager().signInWithPasskey({ conditional: true, onPrfOutput: handler });
+
+            expect(outputOf(handler.mock.calls[0][0])).toEqual(OUTPUT);
+        });
+
+        it('sends the backend no output', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
+
+            await makeManager().signInWithPasskey({ onPrfOutput: vi.fn() });
+
+            const sent = (fetchMock.mock.calls[1][1] as RequestInit).body as string;
+            expect(bodyOf(fetchMock, 1)).toMatchObject({ credential: { clientExtensionResults: { prf: {} } } });
+            expect(sent).not.toContain('results');
+        });
+
+        it('signs in without a call when the browser gave no output', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            stubBrowser({});
+            const handler = vi.fn();
+            const manager = makeManager();
+
+            await manager.signInWithPasskey({ onPrfOutput: handler });
+
+            expect(manager.isAuthenticated).toBe(true);
+            expect(handler).not.toHaveBeenCalled();
+        });
+
+        it('asks for nothing and gives nothing when the backend did not ask for PRF', async () =>
+        {
+            mockBackend(REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            const browser = stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
+            const handler = vi.fn();
+
+            await makeManager().signInWithPasskey({ onPrfOutput: handler });
+
+            const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
+            expect(request.extensions).toBeUndefined();
+            expect(handler).not.toHaveBeenCalled();
+        });
+
+        it('lets the handler\'s error through, with the user signed in', async () =>
+        {
+            mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
+            stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
+            const manager = makeManager();
+
+            await expect(manager.signInWithPasskey({ onPrfOutput: () => { throw new Error('vault is locked'); } }))
+                .rejects.toThrow('vault is locked');
+
+            expect(manager.isAuthenticated).toBe(true);
+        });
     });
 });
 

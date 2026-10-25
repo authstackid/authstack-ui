@@ -1,4 +1,4 @@
-import { PasskeyError, runCeremony } from './auth-manager.js';
+import { PasskeyError, runCeremony } from './ceremony.js';
 import { base64UrlToBytes, bytesToBase64Url, passkeysSupported } from './webauthn.js';
 
 // The WebAuthn PRF extension gives an app a keyed, deterministic output from a passkey: the same
@@ -38,6 +38,15 @@ export interface PrfOptions
      */
     rpId?: string;
 }
+
+/**
+ * What `onPrfOutput` receives when a passkey signs the user in or is registered: the 32-byte output
+ * and the passkey's ID, base64url, as getPrfOutput takes it. The user is already signed in when it
+ * runs, and it is awaited before the sign-in call resolves, so an app can finish sealing a key
+ * before the page navigates away. Called only when the backend asks for PRF and the authenticator
+ * gives an output.
+ */
+export type PrfOutputHandler = (output: Uint8Array<ArrayBuffer>, credentialId: string) => void | Promise<void>;
 
 /** The parts of PublicKeyCredential that older typings, and some browsers, don't have. */
 interface CapabilityApi
@@ -101,9 +110,9 @@ export async function createPrfCredential(
     }));
 
     const credentialId = bytesToBase64Url(credential.rawId);
-    const prf = credential.getClientExtensionResults().prf;
-    if (prf?.results?.first) return { credentialId, output: copyBytes(prf.results.first) };
-    if (!prf?.enabled) throw prfUnavailable();
+    const output = prfOutputOf(credential);
+    if (output) return { credentialId, output };
+    if (!credential.getClientExtensionResults().prf?.enabled) throw prfUnavailable();
 
     return { credentialId, output: await getPrfOutput(credentialId, salt, options) };
 }
@@ -136,9 +145,16 @@ export async function getPrfOutput(
         },
     }));
 
+    const output = prfOutputOf(credential);
+    if (!output) throw prfUnavailable();
+    return output;
+}
+
+/** The PRF output a credential came back with, or undefined when the authenticator gave none. */
+export function prfOutputOf(credential: PublicKeyCredential): Uint8Array<ArrayBuffer> | undefined
+{
     const first = credential.getClientExtensionResults().prf?.results?.first;
-    if (!first) throw prfUnavailable();
-    return copyBytes(first);
+    return first ? copyBytes(first) : undefined;
 }
 
 function requirePasskeys(): void

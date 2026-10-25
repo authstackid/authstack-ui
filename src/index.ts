@@ -19,4 +19,4 @@ export { passkeysSupported, conditionalMediationSupported } from './webauthn.js'
 
 // PRF helper — unlock a key the app keeps on the device with a passkey's PRF output; no sign-in in it
 export { prfSupported, createPrfCredential, getPrfOutput } from './prf.js';
-export type { PrfCredential, PrfUser, PrfOptions } from './prf.js';
+export type { PrfCredential, PrfUser, PrfOptions, PrfOutputHandler } from './prf.js';

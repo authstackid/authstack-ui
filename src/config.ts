@@ -1,5 +1,6 @@
 import { authManager } from './auth-manager.js';
 import { navigate } from './navigate.js';
+import type { PrfOutputHandler } from './prf.js';
 import { stopWatchingResume, watchResume } from './resume.js';
 
 export interface ProviderConfig {
@@ -33,12 +34,15 @@ export interface MagicLinkConfig {
 // offers the passkeys this device holds, a "Sign in with a passkey" button for the browser's own
 // prompt (which can also use a phone's passkey by QR code), and sign-up by an emailed code.
 // label = the button text, emailLabel = the field label, continueLabel = the sign-up button text.
+// onPrfOutput = called with a passkey's WebAuthn PRF output after sign-in or sign-up, when the
+// backend has EnablePrf on; it never reaches the backend.
 export interface PasskeyConfig {
     id:             'passkey';
     label?:         string;
     emailLabel?:    string;
     placeholder?:   string;
     continueLabel?: string;
+    onPrfOutput?:   PrfOutputHandler;
 }
 
 export interface AuthStackConfig {

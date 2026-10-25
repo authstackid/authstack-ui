@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
+import type { PrfOutputHandler } from '../prf.js';
 import { passkeysSupported } from '../webauthn.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
 
@@ -9,11 +10,14 @@ import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
  * anything else. The passkey joins their account, so from then on they can sign in either way and
  * land in the same place. Place it wherever the app offers it, such as right after sign-in or on
  * an account page. Renders nothing in a browser that can't use passkeys.
+ *
+ * With `EnablePrf` on the backend, `onPrfOutput` gets the new passkey's PRF output once it is added.
  */
 @customElement('authstack-passkey-register')
 export class AuthStackPasskeyRegister extends LitElement
 {
     @property() accessor label = 'Add a passkey';
+    @property({ attribute: false }) accessor onPrfOutput: PrfOutputHandler | undefined;
     @state() private accessor _status: 'idle' | 'busy' | 'added' = 'idle';
     @state() private accessor _error: string | null = null;
 
@@ -28,7 +32,7 @@ export class AuthStackPasskeyRegister extends LitElement
         this._error = null;
         try
         {
-            await authManager.registerPasskey();
+            await authManager.registerPasskey(undefined, { onPrfOutput: this.onPrfOutput });
             this._status = 'added';
             this.dispatchEvent(new CustomEvent('authstack-passkey-added', { bubbles: true, composed: true }));
         }
