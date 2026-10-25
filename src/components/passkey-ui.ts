@@ -8,7 +8,7 @@ import { PasskeyError } from '../auth-manager.js';
  */
 const PASSKEY_COPY: Record<string, string> = {
     invalid_email:         'Enter a valid email address.',
-    rate_limited:          'Too many codes for this address. Try again in a few minutes.',
+    rate_limited:          'Too many codes for this address. Try again later.',
     code_invalid:          'That code is wrong or has expired. Check it, or send a new one.',
     challenge_invalid:     'That took too long. Please try again.',
     passkey_invalid:       'That passkey could not be verified. Please try again.',
