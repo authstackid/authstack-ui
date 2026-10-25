@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { adminApi } from './admin-api.js';
-import { adminNavigate, parseRoute } from './admin-router.js';
+import { adminHref, adminLinkClick, parseRoute } from './admin-router.js';
 import type { AdminRoute } from './admin-router.js';
 import { initTheme, toggleTheme } from './theme.js';
 import './dashboard-page.js';
@@ -180,9 +180,9 @@ export class AdminApp extends LitElement
     private _link(href: string, label: string, icon: ReturnType<typeof html>, active: boolean)
     {
         return html`
-            <a href="#"
+            <a href=${adminHref(href)}
                class=${classMap({ 'admin-nav-link': true, 'admin-nav-link--active': active })}
-               @click=${(e: Event) => { e.preventDefault(); adminNavigate(href); }}>
+               @click=${(e: MouseEvent) => adminLinkClick(e, href)}>
                 <span class="admin-nav-link__icon">${icon}</span>
                 <span class="admin-nav-link__label">${label}</span>
             </a>

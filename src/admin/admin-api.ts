@@ -7,15 +7,24 @@ export type JsonResult<T> =
 
 class AdminApi
 {
+    private _root = '';
     private _apiBase = '';
     private _token: string | null = null;
 
-    /** Deep links land here as {apiBase}/admin/whatever — everything before /admin is the
-     *  AuthStack route prefix this page's own API lives under. */
+    /** The area's root comes from the page's <base href>, which the server fills in with
+     *  /{prefix}/admin/ — not from searching the address for "/admin", which a prefix could itself
+     *  contain. Everything before that last /admin is the AuthStack route prefix this page's own API
+     *  lives under. */
     init(): void
     {
-        const adminIndex = location.pathname.indexOf('/admin');
-        this._apiBase = adminIndex === -1 ? '' : location.pathname.slice(0, adminIndex);
+        this._root = new URL(document.baseURI).pathname.replace(/\/+$/, '');
+        this._apiBase = this._root.replace(/\/admin$/, '');
+    }
+
+    /** /{prefix}/admin, with no trailing slash. */
+    get root(): string
+    {
+        return this._root;
     }
 
     get apiBase(): string

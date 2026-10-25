@@ -6,14 +6,14 @@ export type AdminRoute =
     | { page: 'user'; userId: string }
     | { page: 'config' };
 
-/** Parses the path below {apiBase}/admin into a route. Unknown paths — including /admin itself —
+/** Parses the path below the area's root into a route. Unknown paths — including the root itself —
  *  fall back to the Dashboard rather than a dead end, matching the page being "the same HTML for
  *  every path so deep links work" one level up at the server. */
 export function parseRoute(): AdminRoute
 {
-    const adminPrefix = `${adminApi.apiBase}/admin`;
-    const rest = location.pathname.startsWith(adminPrefix)
-        ? location.pathname.slice(adminPrefix.length)
+    const root = adminApi.root;
+    const rest = location.pathname.startsWith(root)
+        ? location.pathname.slice(root.length)
         : '';
     const parts = rest.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
 
@@ -27,10 +27,25 @@ export function parseRoute(): AdminRoute
     return { page: 'dashboard' };
 }
 
-/** Pushes a path below {apiBase}/admin and fires a popstate so admin-app re-renders — the same
+/** The real address of a path below the area's root, for a link's href. */
+export function adminHref(path: string): string
+{
+    return `${adminApi.root}${path}`;
+}
+
+/** Pushes a path below the area's root and fires a popstate so admin-app re-renders — the same
  *  pattern the portal admin's adminNavigate uses. */
 export function adminNavigate(path: string): void
 {
-    history.pushState({}, '', `${adminApi.apiBase}/admin${path}`);
+    history.pushState({}, '', adminHref(path));
     window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** A link's click handler. A plain click moves within the page; a modified one (new tab, new
+ *  window) is left to the browser, which opens the link's real address. */
+export function adminLinkClick(e: MouseEvent, path: string): void
+{
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    adminNavigate(path);
 }
