@@ -1,0 +1,74 @@
+/**
+ * The response bodies of the endpoint contract, `spec/openapi.yaml` in the authstack repo, by the
+ * names its schemas have there. Any backend that satisfies the contract answers in these shapes, so
+ * a field renamed there is renamed here, under the same name.
+ */
+
+/** The codes `ErrorResponse.error` allows: in an error body, or as `?error=` on the callback route. */
+export type ErrorCode =
+    | 'token_invalid'
+    | 'validation_error'
+    | 'invalid_email'
+    | 'email_unverified'
+    | 'email_unverified_action_required'
+    | 'state_replayed'
+    | 'csrf_missing'
+    | 'csrf_invalid'
+    | 'provider_unknown'
+    | 'provider_error'
+    | 'provider_denied'
+    | 'link_expired'
+    | 'session_revoked'
+    | 'registration_conflict'
+    | 'rate_limited'
+    | 'user_locked'
+    | 'code_invalid'
+    | 'challenge_invalid'
+    | 'passkey_invalid'
+    | 'passkey_unknown'
+    | 'passkey_not_found'
+    | 'invalid_name'
+    | 'sign_in_required'
+    | 'server_error';
+
+/** Every error body. A proxy in front of the backend can answer without one, so read it as `Partial`. */
+export interface ErrorResponse
+{
+    error:   ErrorCode;
+    message: string;
+}
+
+/**
+ * Where the access token went: in the body, or, when the backend keeps it in an HttpOnly cookie,
+ * that cookie, with `accessTokenInCookie: true` in the body instead. Exactly one of the two.
+ */
+export type AccessTokenDelivery =
+    | { accessToken: string; accessTokenInCookie?: never }
+    | { accessTokenInCookie: true; accessToken?: never };
+
+/** A sign-in: `/register` and the passkey sign-ins. */
+export type TokenResponse = AccessTokenDelivery & { redirectUrl?: string };
+
+/** A rotated session: `/refresh`. */
+export type RefreshResponse = AccessTokenDelivery;
+
+/**
+ * `/exchange`: signed in, or a new user to register. `email` and `name` come with the first answer
+ * for a nonce only.
+ */
+export type ExchangeResponse =
+    | ({ status: 'ok'; redirectUrl?: string } & AccessTokenDelivery)
+    | { status: 'registration_required'; email?: string; name?: string };
+
+/** A body that says the same whatever happened behind it: `/magic-link/send`, `/passkey/register/code`. */
+export interface MessageResponse
+{
+    message: string;
+}
+
+/** One entry of `/providers`. */
+export interface ProviderInfo
+{
+    id:   string;
+    type: 'oauth' | 'oidc' | 'magic-link' | 'passkey';
+}

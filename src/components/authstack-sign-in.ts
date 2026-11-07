@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
+import type { ErrorResponse } from '../contract.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
 import './authstack-passkey-sign-in.js';
 
@@ -216,7 +217,7 @@ export class AuthStackSignIn extends LitElement
 
             if (!res.ok)
             {
-                const body = await res.json().catch(() => ({})) as { message?: string };
+                const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
                 throw new Error(body.message ?? `Request failed (${res.status})`);
             }
 

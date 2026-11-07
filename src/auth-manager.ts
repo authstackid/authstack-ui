@@ -1,4 +1,11 @@
 import { PasskeyError, runCeremony } from './ceremony.js';
+import type {
+    AccessTokenDelivery,
+    ErrorResponse,
+    ExchangeResponse,
+    RefreshResponse,
+    TokenResponse,
+} from './contract.js';
 import { getPrfOutput, prfOutputOf, type PrfOutputHandler } from './prf.js';
 import {
     assertionToJson,
@@ -204,13 +211,13 @@ export class AuthManager extends EventTarget
 
         if (!res.ok)
         {
-            const body = await res.json().catch(() => ({})) as { message?: string };
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             const message = body.message ?? `Exchange failed (${res.status})`;
             this._update({ ...this._state, status: 'error', error: message });
             throw new Error(message);
         }
 
-        const data = await res.json() as { status: string; accessToken?: string; accessTokenInCookie?: boolean; email?: string; name?: string };
+        const data = await res.json() as ExchangeResponse;
 
         if (data.status === 'registration_required')
         {
@@ -218,10 +225,7 @@ export class AuthManager extends EventTarget
             return { status: 'registration_required', info: { email: data.email!, name: data.name }, state: nonce };
         }
 
-        if (data.accessTokenInCookie)
-            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
-        else
-            this.setTokens({ accessToken: data.accessToken! });
+        this._deliver(data);
         AuthManager._rememberPasskeySignIn(false);
         return { status: 'ok' };
     }
@@ -239,11 +243,11 @@ export class AuthManager extends EventTarget
 
         if (!res.ok)
         {
-            const body = await res.json().catch(() => ({})) as { message?: string };
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             throw new Error(body.message ?? `Exchange failed (${res.status})`);
         }
 
-        const data = await res.json() as { status: string; email?: string; name?: string };
+        const data = await res.json() as ExchangeResponse;
         if (data.status !== 'registration_required')
             throw new Error('Registration state not found or expired.');
         // email is absent when the page was refreshed — the server only reveals it once.
@@ -269,15 +273,11 @@ export class AuthManager extends EventTarget
 
         if (!res.ok)
         {
-            const body = await res.json().catch(() => ({})) as { message?: string };
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             throw new Error(body.message ?? `Registration failed (${res.status})`);
         }
 
-        const regData = await res.json() as { accessToken?: string; accessTokenInCookie?: boolean };
-        if (regData.accessTokenInCookie)
-            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
-        else
-            this.setTokens(regData as TokenPair);
+        this._deliver(await res.json() as TokenResponse);
         AuthManager._rememberPasskeySignIn(false);
     }
 
@@ -308,17 +308,13 @@ export class AuthManager extends EventTarget
 
         if (!res.ok)
         {
-            const body = await res.json().catch(() => ({})) as { message?: string };
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             const message = body.message ?? `Refresh failed (${res.status})`;
             this._update({ status: 'error', accessToken: null, accessTokenInCookie: false, error: message });
             throw new RefreshError(res.status, message);
         }
 
-        const refreshData = await res.json() as { accessToken?: string; accessTokenInCookie?: boolean };
-        if (refreshData.accessTokenInCookie)
-            this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
-        else
-            this.setTokens(refreshData as TokenPair);
+        this._deliver(await res.json() as RefreshResponse);
     }
 
     /**
@@ -553,7 +549,7 @@ export class AuthManager extends EventTarget
 
         if (!res.ok)
         {
-            const data = await res.json().catch(() => ({})) as { error?: string; message?: string };
+            const data = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             throw new PasskeyError(data.error ?? 'passkey_failed', data.message ?? `Passkey request failed (${res.status})`);
         }
         return res.status === 204 ? null : await res.json();
@@ -561,12 +557,17 @@ export class AuthManager extends EventTarget
 
     private _signedIn(data: unknown): void
     {
-        const tokens = data as { accessToken?: string; accessTokenInCookie?: boolean };
+        this._deliver(data as TokenResponse);
+        AuthManager._rememberPasskeySignIn(true);
+    }
+
+    /** Signs in with the access token as the backend delivered it: in the body, or in its cookie. */
+    private _deliver(tokens: AccessTokenDelivery): void
+    {
         if (tokens.accessTokenInCookie)
             this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
         else
-            this.setTokens({ accessToken: tokens.accessToken! });
-        AuthManager._rememberPasskeySignIn(true);
+            this.setTokens({ accessToken: tokens.accessToken });
     }
 
     private static _rememberPasskeySignIn(passkey: boolean): void

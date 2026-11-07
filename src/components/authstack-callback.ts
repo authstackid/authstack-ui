@@ -2,6 +2,7 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
 import { getConfig, type ProviderConfig } from '../config.js';
+import type { ErrorCode } from '../contract.js';
 import { navigate } from '../navigate.js';
 
 /**
@@ -12,7 +13,7 @@ import { navigate } from '../navigate.js';
  * failure screen is where that would be most convincing. So the code carries the meaning and the
  * copy lives here. `spec/openapi.yaml` in the authstack repo holds the canonical wording for both sides.
  */
-const FAILURE_COPY: Record<string, string> = {
+const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
     // The identity could not be proven. Nothing is wrong technically, and retrying the same
     // provider refuses again.
     email_unverified:
@@ -34,6 +35,9 @@ const FAILURE_COPY: Record<string, string> = {
         'That sign-in option is no longer available. Please choose another.',
     provider_error:
         'Sign-in could not be completed. Please try again.',
+    // The person cancelled at the provider, or the provider refused: offer the options again.
+    provider_denied:
+        'Sign-in was cancelled. Choose how to sign in.',
 
     // The account exists and the identity is proven, but an admin has locked it. Retrying does
     // not help — this reads like a refusal, not a broken flow.
@@ -43,10 +47,10 @@ const FAILURE_COPY: Record<string, string> = {
 
 /** Codes where the identity was refused rather than the flow breaking. They read differently and
  *  hosts style them differently, so they carry their own modifier class. */
-const REFUSAL_CODES = new Set(['email_unverified', 'email_unverified_action_required', 'user_locked']);
+const REFUSAL_CODES = new Set<string>(['email_unverified', 'email_unverified_action_required', 'user_locked'] satisfies ErrorCode[]);
 
 // Any code a newer backend adds still reaches a sensible screen rather than a blank one.
-const UNKNOWN_FAILURE = FAILURE_COPY.provider_error;
+const UNKNOWN_FAILURE = FAILURE_COPY.provider_error!;
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
@@ -174,7 +178,7 @@ export class AuthStackCallback extends LitElement
     private renderFailure(): TemplateResult
     {
         const config = getConfig()!;
-        const message = (this._failureCode && FAILURE_COPY[this._failureCode]) ?? UNKNOWN_FAILURE;
+        const message = (this._failureCode && FAILURE_COPY[this._failureCode as ErrorCode]) ?? UNKNOWN_FAILURE;
         // A refusal and a broken flow read differently, so hosts get separate hooks for them.
         const modifier = this._failureCode && REFUSAL_CODES.has(this._failureCode)
             ? 'authstack-callback--refused'
