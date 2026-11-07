@@ -60,15 +60,27 @@ export type ExchangeResponse =
     | ({ status: 'ok'; redirectUrl?: string } & AccessTokenDelivery)
     | { status: 'registration_required'; email?: string; name?: string };
 
-/** A body that says the same whatever happened behind it: `/magic-link/send`, `/passkey/register/code`. */
-export interface MessageResponse
+/**
+ * `/passkey/register/begin` and `/passkey/login/begin`: the options for `navigator.credentials`,
+ * in their WebAuthn JSON form, and the challenge id to send back with the result.
+ */
+export interface PasskeyOptionsResponse<Options>
 {
-    message: string;
+    challengeId: string;
+    options:     Options;
 }
 
-/** One entry of `/providers`. */
-export interface ProviderInfo
+/** One of the signed-in user's passkeys, as the list shows it. `name` is empty until they name it. */
+export interface PasskeyDevice
 {
-    id:   string;
-    type: 'oauth' | 'oidc' | 'magic-link' | 'passkey';
+    credentialId: string;
+    name:         string;
+    createdAt:    string;
+    lastUsedAt:   string;
+}
+
+/** `/passkey/devices`: the signed-in user's passkeys, oldest first. */
+export interface PasskeyDeviceList
+{
+    devices: PasskeyDevice[];
 }

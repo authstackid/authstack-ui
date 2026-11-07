@@ -248,6 +248,53 @@ describe('<authstack-callback>', () =>
             expect(el.querySelector('.authstack-callback__provider--retry')).to.not.exist;
         });
     });
+
+    describe('a sign-in cancelled at the provider', () =>
+    {
+        it('says so, as a failure rather than a refusal', async () =>
+        {
+            setParams({ error: 'provider_denied', provider: 'google' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__message')?.textContent).to.include('cancelled');
+            expect(el.querySelector('.authstack-callback--failed')).to.exist;
+        });
+
+        it('offers every provider again, the one cancelled at included', async () =>
+        {
+            setParams({ error: 'provider_denied', provider: 'google' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
+                .map(n => n.getAttribute('data-provider'));
+            expect(offered).to.deep.equal(['google', 'github']);
+        });
+
+        it('still offers the provider when it is the only one', async () =>
+        {
+            configure({
+                baseUrl: 'https://api.example.com/authstack',
+                mode: 'spa',
+                redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard', signedOut: '/sign-in' },
+                signInItems: [
+                    { id: 'google', label: 'Continue with Google' },
+                    { id: 'magic-link', label: 'Email' },
+                ],
+            });
+            setParams({ error: 'provider_denied', provider: 'google' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
+                .map(n => n.getAttribute('data-provider'));
+            expect(offered).to.deep.equal(['google']);
+        });
+    });
 });
 
 // ── <authstack-admin-open> ────────────────────────────────────────────────────

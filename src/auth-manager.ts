@@ -3,6 +3,9 @@ import type {
     AccessTokenDelivery,
     ErrorResponse,
     ExchangeResponse,
+    PasskeyDevice,
+    PasskeyDeviceList,
+    PasskeyOptionsResponse,
     RefreshResponse,
     TokenResponse,
 } from './contract.js';
@@ -76,19 +79,10 @@ export { PasskeyError };
 /** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
 export type PasskeyRegistration = 'signed-in' | 'added';
 
-/** One of the signed-in user's passkeys, as the list shows it. `name` is empty until they name it. */
-export interface PasskeyDevice
-{
-    credentialId: string;
-    name:         string;
-    createdAt:    string;
-    lastUsedAt:   string;
-}
+// The device type is the contract's; it is exported from here too, where it always was.
+export type { PasskeyDevice };
 
-interface RegistrationBegin {
-    challengeId: string;
-    options:     CreationOptionsJson;
-}
+type RegistrationBegin = PasskeyOptionsResponse<CreationOptionsJson>;
 
 interface AuthManagerConfig {
     baseUrl: string;
@@ -423,7 +417,7 @@ export class AuthManager extends EventTarget
         AuthManager._requirePasskeys();
 
         const begin = await this._postPasskey('/passkey/login/begin') as
-            { challengeId: string; options: RequestOptionsJson };
+            PasskeyOptionsResponse<RequestOptionsJson>;
 
         const credential = await runCeremony(() => navigator.credentials.get({
             publicKey: toRequestOptions(begin.options),
@@ -452,7 +446,7 @@ export class AuthManager extends EventTarget
      */
     async listPasskeys(): Promise<PasskeyDevice[]>
     {
-        const data = await this._deviceRequest('GET', '/passkey/devices') as { devices: PasskeyDevice[] };
+        const data = await this._deviceRequest('GET', '/passkey/devices') as PasskeyDeviceList;
         return data.devices;
     }
 

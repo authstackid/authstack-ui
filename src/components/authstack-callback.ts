@@ -5,6 +5,9 @@ import { getConfig, type ProviderConfig } from '../config.js';
 import type { ErrorCode } from '../contract.js';
 import { navigate } from '../navigate.js';
 
+// The neutral wording: a broken flow worth retrying, and any code this version doesn't know.
+const TRY_AGAIN = 'Sign-in could not be completed. Please try again.';
+
 /**
  * Wording for a failed sign-in, keyed by the code the backend puts on the callback URL.
  *
@@ -33,11 +36,11 @@ const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
         'We could not confirm this sign-in started in this browser. Please start again.',
     provider_unknown:
         'That sign-in option is no longer available. Please choose another.',
-    provider_error:
-        'Sign-in could not be completed. Please try again.',
-    // The person cancelled at the provider, or the provider refused: offer the options again.
+    provider_error: TRY_AGAIN,
+    // The person cancelled at the provider, or the provider refused. Every option is offered again,
+    // that provider included.
     provider_denied:
-        'Sign-in was cancelled. Choose how to sign in.',
+        'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
 
     // The account exists and the identity is proven, but an admin has locked it. Retrying does
     // not help — this reads like a refusal, not a broken flow.
@@ -50,7 +53,7 @@ const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
 const REFUSAL_CODES = new Set<string>(['email_unverified', 'email_unverified_action_required', 'user_locked'] satisfies ErrorCode[]);
 
 // Any code a newer backend adds still reaches a sensible screen rather than a blank one.
-const UNKNOWN_FAILURE = FAILURE_COPY.provider_error!;
+const UNKNOWN_FAILURE = TRY_AGAIN;
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
@@ -186,8 +189,11 @@ export class AuthStackCallback extends LitElement
 
         // Dividers are layout hints, and magic-link needs a form this screen does not host — the
         // way back to sign-in covers it.
+        // The provider that failed is left out, except after a cancel: the person may well want it.
+        const offersFailedProvider = this._failureCode === 'provider_denied';
         const providers = config.signInItems.filter((item): item is ProviderConfig =>
-            !('type' in item) && item.id !== 'magic-link' && item.id !== this._failedProvider);
+            !('type' in item) && item.id !== 'magic-link'
+            && (offersFailedProvider || item.id !== this._failedProvider));
 
         const retryable = this._failureCode === 'email_unverified_action_required';
         const refused = retryable
