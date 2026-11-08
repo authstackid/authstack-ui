@@ -97,8 +97,7 @@ every sign-in. It redeems the one-time nonce in the URL for a session and goes t
 ```
 
 A failed sign-in arrives at the callback with `?error=<code>` in place of the nonce, and the element shows the
-wording for the code, with the other providers to try. The codes and their wording are in the
-[components docs](https://authstack.id/docs/frontend/components/#failed-sign-ins).
+wording for the code, with the other providers to try.
 
 ## Passkeys
 
@@ -116,8 +115,7 @@ In the person's account settings, once they have signed in:
 
 ## Admin
 
-A button that opens the backend's [admin area](https://authstack.id/docs/backend/admin/), `{baseUrl}/admin`, in
-a new tab, for your own admin pages. It styles itself from the text colour around it.
+A button that opens the backend's admin area, `{baseUrl}/admin`, in a new tab, for your own admin pages. It styles itself from the text colour around it.
 
 ```html
 <authstack-admin-open label="Sign-in admin"></authstack-admin-open>
@@ -140,13 +138,13 @@ await authManager.logout();   // on your sign-out button
 
 `authManager` has the session: `isAuthenticated`, `user` with the token's claims for display, a `change` event
 whenever the session changes, and `logout()`. The access token stays in memory; the session is an HttpOnly cookie
-the backend reads. The [authManager docs](https://authstack.id/docs/frontend/auth-manager/) have the rest.
+the backend reads.
 
 ## Styling
 
 The elements render in the light DOM, so your CSS reaches every element inside them, and every class starts with
 `authstack-`: `authstack-sign-in__btn`, `authstack-register__input`, `authstack-callback__message` and so on. They
-ship no CSS. The [components docs](https://authstack.id/docs/frontend/components/#styling) list the classes.
+ship no CSS.
 
 ## Docs
 
