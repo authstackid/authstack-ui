@@ -118,11 +118,3 @@ export async function signOut(): Promise<void>
     await authManager.logout();
     navigate(config?.redirects?.signedOut ?? '/', config?.mode ?? 'mpa');
 }
-
-export const AuthStack = {
-    configure,
-    getUser,
-    signOut,
-    get authManager() { return authManager; },
-    get config() { return _config; },
-};

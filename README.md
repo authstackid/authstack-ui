@@ -17,7 +17,8 @@ the ones you use in the bundle.
 
 For a page without a bundler, copy the browser build, `node_modules/@authstackid/authstack-ui/dist/umd/authstack-ui.js`,
 to where the page is served from. It includes Lit, registers the elements and puts `window.AuthStack` on the page,
-including `configure`, `signOut`, `getUser` and `authManager`:
+with every function and class the package exports by name, such as `configure`, `authManager` and
+`createAuthenticatedFetch`:
 
 ```html
 <script src="authstack-ui.js"></script>
