@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-    // Importing the package entry points loads the Lit components, whose `accessor` fields the
-    // parser behind vitest reads only once esbuild has lowered them, as web-test-runner.config.js does.
+    // The component sources use `accessor` fields, which vitest's parser can't read until esbuild has
+    // lowered them. Tests that import the package entry points load those sources, so lower them to
+    // es2020, as web-test-runner.config.js does.
     esbuild: {
         target: 'es2020',
     },

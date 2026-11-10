@@ -17,26 +17,26 @@ describe('configure', () =>
         const config = untyped({ redirects: REDIRECTS, signInItems: [] });
 
         expect(() => configure(config)).toThrow(TypeError);
-        expect(() => configure(config)).toThrow(/'baseUrl' is required/);
+        expect(() => configure(config)).toThrow(/baseUrl is required/);
     });
 
     it('names baseUrl when the settings still use the old apiBase', () =>
     {
         const config = untyped({ apiBase: '/authstack', redirects: REDIRECTS, signInItems: [] });
 
-        expect(() => configure(config)).toThrow(/baseUrl/);
+        expect(() => configure(config)).toThrow(/baseUrl is required/);
     });
 
     it('names baseUrl when it is not a string', () =>
     {
         const config = untyped({ baseUrl: 42, redirects: REDIRECTS, signInItems: [] });
 
-        expect(() => configure(config)).toThrow(/baseUrl/);
+        expect(() => configure(config)).toThrow(/baseUrl is required/);
     });
 
     it('names baseUrl when called with no settings', () =>
     {
-        expect(() => configure(untyped(undefined))).toThrow(/baseUrl/);
+        expect(() => configure(untyped(undefined))).toThrow(/baseUrl is required/);
     });
 
     it('keeps the earlier settings when it throws', () =>

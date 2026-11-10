@@ -77,7 +77,7 @@ export function configure(config: AuthStackConfig): void
 {
     if (typeof config?.baseUrl !== 'string')
     {
-        throw new TypeError("AuthStack.configure: 'baseUrl' is required. Give the route prefix of the backend's AuthStack endpoints, such as { baseUrl: '/authstack' }.");
+        throw new TypeError('AuthStack.configure: baseUrl is required. Give the route prefix the backend maps its AuthStack endpoints to, such as { baseUrl: "/authstack" }.');
     }
 
     _config = {
