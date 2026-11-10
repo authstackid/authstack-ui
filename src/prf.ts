@@ -84,8 +84,8 @@ export async function prfSupported(): Promise<boolean>
  * creation; then this runs the follow-up get itself, and the person is prompted a second time. If
  * that second prompt is dismissed the new passkey stays unused and the call throws; call again.
  *
- * Throws PasskeyError: `not_supported`, `cancelled`, `security`, `passkey_invalid`, or
- * `prf_unavailable` when the authenticator gives no output.
+ * Throws PasskeyError: `not_supported`, `cancelled`, `security`, `request_pending`,
+ * `passkey_invalid`, or `prf_unavailable` when the authenticator gives no output.
  */
 export async function createPrfCredential(
     salt: BufferSource,
@@ -123,8 +123,8 @@ export async function createPrfCredential(
  * involved. The same credential and salt always give the same output.
  *
  * Throws PasskeyError: `not_supported`, `cancelled` (also when the passkey is gone, such as deleted
- * from the password manager or in another browser profile), `security`, `passkey_invalid`, or
- * `prf_unavailable` when the authenticator gives no output.
+ * from the password manager or in another browser profile), `security`, `request_pending`,
+ * `passkey_invalid`, or `prf_unavailable` when the authenticator gives no output.
  */
 export async function getPrfOutput(
     credentialId: string,

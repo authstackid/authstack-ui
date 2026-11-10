@@ -6,7 +6,7 @@
  * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
  * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
  * for the account, `not_supported` and `security` when the browser or the page's address can't
- * use passkeys.
+ * use passkeys, `request_pending` when another passkey prompt on the page is still open.
  */
 export class PasskeyError extends Error
 {
@@ -18,15 +18,25 @@ export class PasskeyError extends Error
 }
 
 /**
+ * A PasskeyError that came from the browser's own prompt, as opposed to one the backend answered
+ * with. The `code`s are the same: this only tells the two apart, since `passkey_invalid` can be
+ * either, and the autofill restarts only after the backend refused a passkey the person picked.
+ */
+export class BrowserPasskeyError extends PasskeyError
+{
+}
+
+/**
  * Runs one browser passkey prompt and returns its credential. Throws PasskeyError for every way it
- * can end: `cancelled`, `already_registered`, `security`, `not_supported` or `passkey_invalid`.
+ * can end: `cancelled`, `already_registered`, `security`, `not_supported`, `request_pending` or
+ * `passkey_invalid`.
  */
 export async function runCeremony(ceremony: () => Promise<Credential | null>): Promise<PublicKeyCredential>
 {
     try
     {
         const credential = await ceremony();
-        if (!credential) throw new PasskeyError('cancelled', 'No passkey was chosen.');
+        if (!credential) throw new BrowserPasskeyError('cancelled', 'No passkey was chosen.');
         return credential as PublicKeyCredential;
     }
     catch (err)
@@ -39,7 +49,10 @@ export async function runCeremony(ceremony: () => Promise<Credential | null>): P
             : name === 'InvalidStateError' ? 'already_registered'
             : name === 'SecurityError' ? 'security'
             : name === 'NotSupportedError' ? 'not_supported'
+            // Chromium's "A request is already pending.": the browser runs one WebAuthn request per
+            // page, and another prompt, such as a leaked autofill request, holds it.
+            : name === 'OperationError' ? 'request_pending'
             : 'passkey_invalid';
-        throw new PasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
+        throw new BrowserPasskeyError(code, err instanceof Error ? err.message : 'The passkey prompt failed.');
     }
 }

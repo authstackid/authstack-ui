@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthManager, PasskeyError } from '../src/auth-manager.js';
+import { BrowserPasskeyError } from '../src/ceremony.js';
 import { base64UrlToBytes, bytesToBase64Url, toCreationOptions, toRequestOptions } from '../src/webauthn.js';
 
 const BASE = 'https://api.example.com/authstack';
@@ -303,6 +304,39 @@ describe('signInWithPasskey', () =>
         stubBrowser({});
 
         await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+    });
+
+    it('names a request that another prompt on the page holds up, apart from a failed passkey', async () =>
+    {
+        stubBrowser({ get: async () => { throw new DOMException('A request is already pending.', 'OperationError'); } });
+
+        const error = await makeManager().signInWithPasskey({ conditional: true }).catch(e => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error.code).toBe('request_pending');
+    });
+
+    it('reports a browser failure it cannot name as passkey_invalid, marked as the browser\'s', async () =>
+    {
+        stubBrowser({ get: async () => { throw new DOMException('broke', 'UnknownError'); } });
+
+        const error = await makeManager().signInWithPasskey().catch(e => e);
+
+        expect(error.code).toBe('passkey_invalid');
+        expect(error).toBeInstanceOf(BrowserPasskeyError);
+    });
+
+    it('does not mark a backend answer as the browser\'s', async () =>
+    {
+        fetchMock.mockReset()
+            .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS }))
+            .mockResolvedValueOnce(jsonResponse({ error: 'passkey_invalid', message: 'did not verify' }, 401));
+        stubBrowser({});
+
+        const error = await makeManager().signInWithPasskey().catch(e => e);
+
+        expect(error.code).toBe('passkey_invalid');
+        expect(error).not.toBeInstanceOf(BrowserPasskeyError);
     });
 });
 
