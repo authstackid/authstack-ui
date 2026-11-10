@@ -67,8 +67,19 @@ type ResolvedConfig = AuthStackConfig & { mode: 'spa' | 'hash' | 'mpa' };
 
 let _config: ResolvedConfig | null = null;
 
+/**
+ * Sets up the components and `authManager`. Call it once when the app starts.
+ *
+ * @throws {TypeError} When `baseUrl` is missing or not a string. A plain JS or UMD caller gets no
+ *   compile error for a misspelled or renamed setting, so the message names it.
+ */
 export function configure(config: AuthStackConfig): void
 {
+    if (typeof config?.baseUrl !== 'string')
+    {
+        throw new TypeError('AuthStack.configure: baseUrl is required. Give the route prefix the backend maps its AuthStack endpoints to, such as { baseUrl: "/authstack" }.');
+    }
+
     _config = {
         ...config,
         baseUrl: config.baseUrl.replace(/\/$/, ''),
@@ -107,11 +118,3 @@ export async function signOut(): Promise<void>
     await authManager.logout();
     navigate(config?.redirects?.signedOut ?? '/', config?.mode ?? 'mpa');
 }
-
-export const AuthStack = {
-    configure,
-    getUser,
-    signOut,
-    get authManager() { return authManager; },
-    get config() { return _config; },
-};

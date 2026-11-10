@@ -7,16 +7,13 @@ export { AuthStackPasskeySignIn } from './components/authstack-passkey-sign-in.j
 export { AuthStackPasskeyRegister } from './components/authstack-passkey-register.js';
 export { AuthStackDeviceManager } from './components/authstack-device-manager.js';
 
-// Config — call AuthStack.configure() once during app init
-export { AuthStack, configure, signOut, getConfig } from './config.js';
+// Functions and classes: call configure() once during app init. The list is public-api.ts, which the
+// browser build puts on window.AuthStack too.
+export * from './public-api.js';
+export { AuthStack } from './auth-stack.js';
+
+// Types
 export type { AuthStackConfig, ProviderConfig, MagicLinkConfig, PasskeyConfig } from './config.js';
-
-// Auth manager — for advanced usage (token events, refresh, logout, license status, passkeys)
-export { authManager, createAuthenticatedFetch, PasskeyError, RefreshError } from './auth-manager.js';
 // LicenseStatus is exported so apps using the SDK functions without components can render attribution themselves.
-export type { AuthManager, AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult, LicenseStatus, PasskeyRegistration, PasskeyDevice } from './auth-manager.js';
-export { passkeysSupported, conditionalMediationSupported } from './webauthn.js';
-
-// PRF helper — unlock a key the app keeps on the device with a passkey's PRF output; no sign-in in it
-export { prfSupported, createPrfCredential, getPrfOutput } from './prf.js';
+export type { AuthState, AuthUser, TokenPair, RegistrationInfo, ExchangeResult, LicenseStatus, PasskeyRegistration, PasskeyDevice } from './auth-manager.js';
 export type { PrfCredential, PrfUser, PrfOptions, PrfOutputHandler } from './prf.js';
