@@ -818,6 +818,11 @@ export const authManager = new AuthManager();
  * Bearer header and automatically retries once after a silent /refresh when the server
  * responds with 401. Use this instead of bare `fetch` for authenticated API calls so
  * short-lived access tokens are renewed transparently.
+ *
+ * Takes a `Request` as well as a URL: its headers are kept, and its body is sent again on the retry.
+ * When the access token is in a cookie, the cookie is what authenticates the call, so the request
+ * is made with `credentials: 'include'` unless the caller chose otherwise; a cross-origin API never
+ * gets the cookie without it.
  */
 export function createAuthenticatedFetch(
     manager: AuthManager = authManager,
@@ -825,13 +830,10 @@ export function createAuthenticatedFetch(
 {
     return async (input, init) =>
     {
-        const token = manager.accessToken;
+        // A Request's body can be read once, so the retry sends a copy made before the first send.
+        const retryInput = isRequest(input) ? input.clone() : input;
 
-        // Build headers with Bearer token when present (cookie-mode has no JS token)
-        const headers = new Headers(init?.headers);
-        if (token) headers.set('Authorization', `Bearer ${token}`);
-
-        const res = await fetch(input, { ...init, headers });
+        const res = await fetch(input, authorized(input, init, manager));
 
         if (res.status !== 401) return res;
 
@@ -847,10 +849,37 @@ export function createAuthenticatedFetch(
             return res;
         }
 
-        const newToken = manager.accessToken;
-        const retryHeaders = new Headers(init?.headers);
-        if (newToken) retryHeaders.set('Authorization', `Bearer ${newToken}`);
-
-        return fetch(input, { ...init, headers: retryHeaders });
+        return fetch(retryInput, authorized(retryInput, init, manager));
     };
+}
+
+function isRequest(input: RequestInfo | URL): input is Request
+{
+    return typeof Request !== 'undefined' && input instanceof Request;
+}
+
+// The init for one send. `fetch` replaces a Request's headers when the init has any, so the headers to
+// add the token to are the init's, or else the Request's own. Read from the manager each time, so the
+// retry carries the renewed token.
+function authorized(input: RequestInfo | URL, init: RequestInit | undefined, manager: AuthManager): RequestInit
+{
+    const headers = new Headers(init?.headers ?? (isRequest(input) ? input.headers : undefined));
+    const token = manager.accessToken;
+    // Cookie mode has no token for the page to send.
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+
+    return { ...init, headers, ...cookieCredentials(input, init, manager) };
+}
+
+// In cookie mode the cookie is the only credential, so the call sends it. The caller's own choice
+// stands, and so does a Request's: 'same-origin' is only the default it has when nobody chose.
+function cookieCredentials(
+    input: RequestInfo | URL,
+    init: RequestInit | undefined,
+    manager: AuthManager,
+): { credentials: RequestCredentials } | undefined
+{
+    if (init?.credentials || !manager.accessTokenInCookie) return undefined;
+    if (isRequest(input) && input.credentials !== 'same-origin') return undefined;
+    return { credentials: 'include' };
 }
