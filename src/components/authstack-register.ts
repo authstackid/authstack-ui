@@ -51,7 +51,7 @@ export class AuthStackRegister extends LitElement
         const nonce = takeUrlParam('state');
         if (!nonce)
         {
-            navigate(config.redirects.signedOut ?? '/', config.mode);
+            navigate(config.redirects.signedOut ?? '/', config.mode, { replace: true });
             return;
         }
 
@@ -108,7 +108,7 @@ export class AuthStackRegister extends LitElement
         try
         {
             await authManager.register(this._state, displayName);
-            navigate(signedInDestination(config.redirects.registered), config.mode);
+            navigate(signedInDestination(config.redirects.registered), config.mode, { replace: true });
         }
         catch (err)
         {

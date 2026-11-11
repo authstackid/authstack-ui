@@ -160,7 +160,7 @@ export class AuthStackCallback extends LitElement
     {
         await authManager.verifyMagicLink(token);
         this._status = 'success';
-        navigate(signedInDestination(config.redirects.signedIn), config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode, { replace: true });
     }
 
     /** An OAuth redirect: the nonce is redeemed for a session, or for a new person to register. */
@@ -176,12 +176,12 @@ export class AuthStackCallback extends LitElement
             // the address and name are kept: the state is a credential for finishing the
             // registration, and it goes only in the fragment of the next URL.
             sessionStorage.setItem(REGISTRATION_INFO_KEY, JSON.stringify(result.info));
-            navigate(withFragmentParam(config.redirects.register, 'state', nonce, config.mode), config.mode);
+            navigate(withFragmentParam(config.redirects.register, 'state', nonce, config.mode), config.mode, { replace: true });
             return;
         }
 
         this._status = 'success';
-        navigate(signedInDestination(config.redirects.signedIn), config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode, { replace: true });
     }
 
     private handleProviderClick(e: Event): void

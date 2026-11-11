@@ -192,7 +192,7 @@ export class AuthStackPasskeySignIn extends LitElement
     {
         const config = getConfig();
         if (!config || this.noRedirect) return;
-        navigate(signedInDestination(config.redirects.signedIn), config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode, { replace: true });
     }
 
     override render()

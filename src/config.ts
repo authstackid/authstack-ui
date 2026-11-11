@@ -119,7 +119,8 @@ export function redirectIfSignedIn(): void
     // isAuthenticated, not user: in cookie mode the page holds no access token to read a user from,
     // and only the state knows the session is there.
     if (!config || !authManager.isAuthenticated) return;
-    navigate(config.redirects.signedIn, config.mode);
+    // Replaced, not added: the sign-in page is only passed through, and Back to it would bounce forward again.
+    navigate(config.redirects.signedIn, config.mode, { replace: true });
 }
 
 export async function signOut(): Promise<void>
