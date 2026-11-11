@@ -1,9 +1,10 @@
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { authManager } from '../auth-manager.js';
+import { authManager, MagicLinkError } from '../auth-manager.js';
 import { getConfig, type ProviderConfig } from '../config.js';
 import type { ErrorCode } from '../contract.js';
 import { navigate } from '../navigate.js';
+import { takeUrlParam, withFragmentParam } from '../url-param.js';
 
 // The neutral wording: a broken flow worth retrying, and any code this version doesn't know.
 const TRY_AGAIN = 'Sign-in could not be completed. Please try again.';
@@ -108,35 +109,33 @@ export class AuthStackCallback extends LitElement
             return;
         }
 
-        const nonce = AuthStackCallback.readParam('nonce');
+        // The nonce, or the token of a magic link, is a secret the backend put in the URL fragment,
+        // which no server receives. It is taken out of the address bar as early as possible, so it
+        // is not in the history entry, a bookmark or a shared link, and a refresh doesn't offer it
+        // again. It is one-time either way: the server spends it on the first request that
+        // carries it.
+        const token = takeUrlParam('token');
+        const nonce = takeUrlParam('nonce');
 
-        // Strip the nonce from the URL as early as possible to limit its exposure window.
-        // The nonce is still briefly visible in browser history and any analytics fired
-        // before connectedCallback runs (e.g. page-view beacons), but it cannot be
-        // replayed: the server marks it consumed on the first /exchange call, so any
-        // observer who captures the URL only sees a one-time token that is already spent.
-        if (window.location.search.includes('nonce='))
-        {
-            const params = new URLSearchParams(window.location.search);
-            params.delete('nonce');
-            const qs = params.toString();
-            history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
-        }
-        else if (window.location.hash)
-        {
-            history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
-
-        if (!nonce)
+        if (!token && !nonce)
         {
             this._status = 'error';
-            this._error = 'No authentication nonce found in URL.';
+            this._error = 'No authentication nonce or link token found in URL.';
             return;
         }
 
         try
         {
-            const result = await authManager.exchangeNonce(nonce);
+            if (token)
+            {
+                // A magic link: the backend signs in with the token, with no nonce to redeem after.
+                await authManager.verifyMagicLink(token);
+                this._status = 'success';
+                navigate(config.redirects.signedIn, config.mode);
+                return;
+            }
+
+            const result = await authManager.exchangeNonce(nonce!);
 
             if (result.status === 'registration_required')
             {
@@ -144,11 +143,8 @@ export class AuthStackCallback extends LitElement
                 // sessionStorage so it doesn't need to call /exchange again (which would find
                 // no email and throw). The register component consumes and deletes this entry.
                 sessionStorage.setItem(`authstack_reg:${nonce}`, JSON.stringify(result.info));
-                const regBase = config.redirects.register;
-                const regPath = regBase.includes('?')
-                    ? `${regBase}&state=${encodeURIComponent(nonce)}`
-                    : `${regBase}?state=${encodeURIComponent(nonce)}`;
-                navigate(regPath, config.mode);
+                // The state stays valid until the person confirms, so it goes in the fragment too.
+                navigate(withFragmentParam(config.redirects.register, 'state', nonce!), config.mode);
                 return;
             }
 
@@ -157,6 +153,14 @@ export class AuthStackCallback extends LitElement
         }
         catch (err)
         {
+            if (err instanceof MagicLinkError && err.code)
+            {
+                // The backend refused the link with a code, which has wording of its own.
+                this._status = 'failed';
+                this._failureCode = err.code;
+                return;
+            }
+
             this._status = 'error';
             this._error = err instanceof Error
                 ? err.message

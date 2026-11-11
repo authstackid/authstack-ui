@@ -113,7 +113,7 @@ describe('reauthOnResume', () =>
 
     async function signInWithMagicLink(): Promise<void>
     {
-        stubBackend({ '/exchange?state=n': () => jsonResponse({ status: 'ok', accessToken: 'at-1' }) });
+        stubBackend({ '/exchange': () => jsonResponse({ status: 'ok', accessToken: 'at-1' }) });
         await authManager.exchangeNonce('n');
     }
 

@@ -1,6 +1,7 @@
 import { PasskeyError, runCeremony } from './ceremony.js';
 import type {
     AccessTokenDelivery,
+    ErrorCode,
     ErrorResponse,
     ExchangeResponse,
     PasskeyDevice,
@@ -70,6 +71,20 @@ export class RefreshError extends Error
     {
         super(message);
         this.name = 'RefreshError';
+    }
+}
+
+/**
+ * A magic link the backend refused. `code` is the backend's error code (`link_expired` for a link
+ * that is expired, used or unknown, `user_locked`), which the callback turns into its wording. A
+ * link that never reached the backend throws the browser's own error instead.
+ */
+export class MagicLinkError extends Error
+{
+    constructor(readonly code: ErrorCode | undefined, message: string)
+    {
+        super(message);
+        this.name = 'MagicLinkError';
     }
 }
 
@@ -201,8 +216,9 @@ export class AuthManager extends EventTarget
     }
 
     /**
-     * Exchanges a one-time nonce (from the /auth/callback URL) for tokens or registration info.
-     * Calls GET {baseUrl}/exchange?state=<nonce>.
+     * Exchanges a one-time nonce (from the /auth/callback URL fragment) for tokens or registration
+     * info. Calls POST {baseUrl}/exchange with { state: <nonce> }: a nonce in a query string would be
+     * in every request log.
      * Returns { status: 'ok' } on successful sign-in, or { status: 'registration_required', ... }
      * when the user has not yet registered. Throws on network/server failure.
      */
@@ -210,9 +226,7 @@ export class AuthManager extends EventTarget
     {
         this._update({ ...this._state, status: 'pending', error: null });
 
-        const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(nonce)}`;
-        const res = await fetch(url, { credentials: 'include' });
-        this._recordLicense(res);
+        const res = await this._postExchange(nonce);
 
         if (!res.ok)
         {
@@ -236,15 +250,43 @@ export class AuthManager extends EventTarget
     }
 
     /**
+     * Signs in with a magic link's token, read from the callback URL's fragment. Calls
+     * POST {baseUrl}/magic-link/verify with { token }, which answers as a completed /exchange does:
+     * the session cookie is set and the access token comes back. Throws a MagicLinkError carrying the
+     * backend's error code when the link is refused.
+     */
+    async verifyMagicLink(token: string): Promise<void>
+    {
+        this._update({ ...this._state, status: 'pending', error: null });
+
+        const res = await fetch(`${this._baseUrl}/magic-link/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ token }),
+        });
+        this._recordLicense(res);
+
+        if (!res.ok)
+        {
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
+            const message = body.message ?? `Sign-in failed (${res.status})`;
+            this._update({ ...this._state, status: 'error', error: message });
+            throw new MagicLinkError(body.error, message);
+        }
+
+        this._deliver(await res.json() as TokenResponse);
+        AuthManager._rememberPasskeySignIn(false);
+    }
+
+    /**
      * Fetches registration info for a pending state nonce.
-     * Calls GET {baseUrl}/exchange?state=<nonce> and expects registration_required status.
+     * Calls POST {baseUrl}/exchange with { state } and expects registration_required status.
      * Throws if the state has expired or is not in a registration_required state.
      */
     async getRegistrationInfo(state: string): Promise<RegistrationInfo>
     {
-        const url = `${this._baseUrl}/exchange?state=${encodeURIComponent(state)}`;
-        const res = await fetch(url, { credentials: 'include' });
-        this._recordLicense(res);
+        const res = await this._postExchange(state);
 
         if (!res.ok)
         {
@@ -260,6 +302,19 @@ export class AuthManager extends EventTarget
             throw new Error('Registration page was refreshed. Please sign in again to continue.');
 
         return { email: data.email, name: data.name };
+    }
+
+    /** POST /exchange. The nonce is in the body, never the URL, so no request log holds it. */
+    private async _postExchange(nonce: string): Promise<Response>
+    {
+        const res = await fetch(`${this._baseUrl}/exchange`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ state: nonce }),
+        });
+        this._recordLicense(res);
+        return res;
     }
 
     /**

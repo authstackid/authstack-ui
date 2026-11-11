@@ -42,6 +42,7 @@ describe('the browser build and the ESM exports', () =>
         'AuthManager',
         'createAuthenticatedFetch',
         'RefreshError',
+        'MagicLinkError',
         'PasskeyError',
         'passkeysSupported',
         'conditionalMediationSupported',
