@@ -17,13 +17,13 @@ function restoreUrl(): void
     history.replaceState(null, '', ORIGINAL_URL);
 }
 
-function configureApp(): void
+function configureApp(mode: 'spa' | 'hash' = 'spa'): void
 {
     configure({
         baseUrl: 'https://api.example.com/authstack',
         // Never 'mpa': that navigate() assigns window.location.href and would take the test
         // runner's own page with it.
-        mode: 'spa',
+        mode,
         redirects: {
             signedIn: '/dashboard',
             register: '/register',
@@ -128,6 +128,23 @@ describe('a secret in the URL fragment', () =>
 
             expect(window.location.hash).to.equal('#state=pending-secret');
             expect(window.location.search).to.not.include('state=');
+        });
+
+        it('hands a new user to the register page in hash mode with a plain route, and the page reads the state', async () =>
+        {
+            // In hash mode navigate() assigns the whole route to location.hash, so the state has to
+            // follow the ? of the route: `/register#state=…` would be read as a route, not a parameter.
+            configureApp('hash');
+            stubBackend(() => Response.json({ status: 'registration_required', email: 'new@example.com', name: 'New' }));
+            setFragment('/auth/callback?nonce=pending-secret');
+
+            await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await waitUntil(() => window.location.hash === '#/register?state=pending-secret');
+
+            await fixture(html`<authstack-register no-redirect></authstack-register>`);
+
+            expect(sessionStorage.getItem('authstack_reg_nonce')).to.equal('pending-secret');
+            expect(window.location.hash).to.equal('#/register');
         });
 
         it('shows the failure screen for a link the backend refused', async () =>

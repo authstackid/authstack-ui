@@ -53,6 +53,9 @@ const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
  *  hosts style them differently, so they carry their own modifier class. */
 const REFUSAL_CODES = new Set<string>(['email_unverified', 'email_unverified_action_required', 'user_locked'] satisfies ErrorCode[]);
 
+/** What the callback needs of the configuration, which `handleCallback` has checked is there. */
+type CallbackConfig = NonNullable<ReturnType<typeof getConfig>>;
+
 // Any code a newer backend adds still reaches a sensible screen rather than a blank one.
 const UNKNOWN_FAILURE = TRY_AGAIN;
 
@@ -96,10 +99,9 @@ export class AuthStackCallback extends LitElement
             return;
         }
 
-        // A failure arrives in place of the nonce, so it is read first — the nonce-stripping below
-        // would otherwise rewrite the hash and lose it. These parameters stay in the URL on purpose:
-        // the code names nothing secret, and keeping it means a refresh re-renders the same screen
-        // instead of falling through to "no authentication nonce found".
+        // A failure arrives in place of the nonce or token, so it is read first. These parameters
+        // stay in the URL on purpose: the code names nothing secret, and keeping it means a refresh
+        // re-renders the same screen instead of falling through to "no authentication nonce found".
         const failure = AuthStackCallback.readParam('error');
         if (failure)
         {
@@ -117,39 +119,21 @@ export class AuthStackCallback extends LitElement
         const token = takeUrlParam('token');
         const nonce = takeUrlParam('nonce');
 
-        if (!token && !nonce)
-        {
-            this._status = 'error';
-            this._error = 'No authentication nonce or link token found in URL.';
-            return;
-        }
-
         try
         {
             if (token)
             {
-                // A magic link: the backend signs in with the token, with no nonce to redeem after.
-                await authManager.verifyMagicLink(token);
-                this._status = 'success';
-                navigate(config.redirects.signedIn, config.mode);
-                return;
+                await this.signInWithLink(token, config);
             }
-
-            const result = await authManager.exchangeNonce(nonce!);
-
-            if (result.status === 'registration_required')
+            else if (nonce)
             {
-                // The server only returns email+name once — hand them to the register page via
-                // sessionStorage so it doesn't need to call /exchange again (which would find
-                // no email and throw). The register component consumes and deletes this entry.
-                sessionStorage.setItem(`authstack_reg:${nonce}`, JSON.stringify(result.info));
-                // The state stays valid until the person confirms, so it goes in the fragment too.
-                navigate(withFragmentParam(config.redirects.register, 'state', nonce!), config.mode);
-                return;
+                await this.redeemNonce(nonce, config);
             }
-
-            this._status = 'success';
-            navigate(config.redirects.signedIn, config.mode);
+            else
+            {
+                this._status = 'error';
+                this._error = 'No authentication nonce or link token found in URL.';
+            }
         }
         catch (err)
         {
@@ -166,6 +150,34 @@ export class AuthStackCallback extends LitElement
                 ? err.message
                 : 'Authentication failed. Please try again.';
         }
+    }
+
+    /** A magic link: the backend signs in with the token, with no nonce to redeem after. */
+    private async signInWithLink(token: string, config: CallbackConfig): Promise<void>
+    {
+        await authManager.verifyMagicLink(token);
+        this._status = 'success';
+        navigate(config.redirects.signedIn, config.mode);
+    }
+
+    /** An OAuth redirect: the nonce is redeemed for a session, or for a new person to register. */
+    private async redeemNonce(nonce: string, config: CallbackConfig): Promise<void>
+    {
+        const result = await authManager.exchangeNonce(nonce);
+
+        if (result.status === 'registration_required')
+        {
+            // The server only returns email+name once — hand them to the register page via
+            // sessionStorage so it doesn't need to call /exchange again (which would find
+            // no email and throw). The register component consumes and deletes this entry.
+            sessionStorage.setItem(`authstack_reg:${nonce}`, JSON.stringify(result.info));
+            // The state stays valid until the person confirms, so it goes in the fragment too.
+            navigate(withFragmentParam(config.redirects.register, 'state', nonce, config.mode), config.mode);
+            return;
+        }
+
+        this._status = 'success';
+        navigate(config.redirects.signedIn, config.mode);
     }
 
     private handleProviderClick(e: Event): void

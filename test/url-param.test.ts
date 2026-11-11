@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { navigate } from '../src/navigate.js';
 import { takeUrlParam, withFragmentParam } from '../src/url-param.js';
 
 function setUrl(url: string): void
@@ -41,12 +42,14 @@ describe('takeUrlParam', () =>
         expect(window.location.hash).toBe('#/auth/callback?from=email');
     });
 
-    it('reads and removes a parameter in the query string, and keeps the others', () =>
+    it('does not read the query string: a secret there has been in a request log already', () =>
     {
-        setUrl('/auth/callback?nonce=abc&error_hint=1');
+        setUrl('/auth/callback?nonce=abc&other=1');
+        const replace = vi.spyOn(history, 'replaceState');
 
-        expect(takeUrlParam('nonce')).toBe('abc');
-        expect(window.location.search).toBe('?error_hint=1');
+        expect(takeUrlParam('nonce')).toBeNull();
+        expect(replace).not.toHaveBeenCalled();
+        expect(window.location.search).toBe('?nonce=abc&other=1');
     });
 
     it('decodes the value', () =>
@@ -78,18 +81,46 @@ describe('takeUrlParam', () =>
 describe('withFragmentParam', () =>
 {
     it.each([
-        ['/register', '/register#state=abc'],
-        ['/register?from=signin', '/register?from=signin#state=abc'],
-        ['/#/register', '/#/register?state=abc'],
-        ['/#/register?from=signin', '/#/register?from=signin&state=abc'],
-        ['https://app.example.com/register', 'https://app.example.com/register#state=abc'],
-    ])('puts the state of %s in the fragment', (route, expected) =>
+        ['spa', '/register', '/register#state=abc'],
+        ['spa', '/register?from=signin', '/register?from=signin#state=abc'],
+        ['spa', '/#/register', '/#/register?state=abc'],
+        ['spa', '/#/register?from=signin', '/#/register?from=signin&state=abc'],
+        ['spa', 'https://app.example.com/register', 'https://app.example.com/register#state=abc'],
+        ['mpa', '/register', '/register#state=abc'],
+        ['hash', '/register', '/register?state=abc'],
+        ['hash', '#/register', '#/register?state=abc'],
+        ['hash', '/register?from=signin', '/register?from=signin&state=abc'],
+    ] as const)('in %s mode puts the state of %s in the fragment', (mode, route, expected) =>
     {
-        expect(withFragmentParam(route, 'state', 'abc')).toBe(expected);
+        expect(withFragmentParam(route, 'state', 'abc', mode)).toBe(expected);
     });
 
     it('encodes the value', () =>
     {
-        expect(withFragmentParam('/register', 'state', 'a b&c')).toBe('/register#state=a%20b%26c');
+        expect(withFragmentParam('/register', 'state', 'a b&c', 'spa')).toBe('/register#state=a%20b%26c');
+    });
+});
+
+// The hand-off the callback makes to the register page: what navigate() leaves in the address bar is
+// what takeUrlParam has to read, in each mode and with a plain route as well as a hash one.
+describe('the state handed to the register page', () =>
+{
+    it.each(['/register', '#/register', '/register?from=signin'])('survives navigate() in hash mode for %s', (route) =>
+    {
+        setUrl('/');
+
+        navigate(withFragmentParam(route, 'state', 'abc', 'hash'), 'hash');
+
+        expect(takeUrlParam('state')).toBe('abc');
+        expect(window.location.hash).toBe(`#${route.replace(/^#/, '').split('?')[0]}${route.includes('?') ? '?from=signin' : ''}`);
+    });
+
+    it.each(['/register', '/register?from=signin'])('survives navigate() in spa mode for %s', (route) =>
+    {
+        navigate(withFragmentParam(route, 'state', 'abc', 'spa'), 'spa');
+
+        expect(takeUrlParam('state')).toBe('abc');
+        expect(window.location.pathname).toBe('/register');
+        expect(window.location.hash).toBe('');
     });
 });
