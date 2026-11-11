@@ -1,10 +1,11 @@
-import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type PropertyValues, type TemplateResult } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
 import type { ErrorCode, ErrorResponse } from '../contract.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
+import { uniqueId } from './unique-id.js';
 import './authstack-passkey-sign-in.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
@@ -116,6 +117,11 @@ export class AuthStackSignIn extends LitElement
     @state() private accessor _mlEmail: string = '';
     @state() private accessor _mlStatus: 'idle' | 'submitting' | 'sent' = 'idle';
     @state() private accessor _mlError: string | null = null;
+    @query('.authstack-sign-in__ml-sent') private accessor _sentPanel!: HTMLElement | null;
+    @query('.authstack-sign-in__ml-input') private accessor _mlField!: HTMLInputElement | null;
+
+    // Per instance, so the label of a second <authstack-sign-in> on the page names its own field.
+    private readonly _mlEmailId = uniqueId('authstack-ml-email');
 
     // Attribution renders into its own shadow root while the controls stay in light DOM for app
     // CSS. The root is open on purpose: it exists to stop stylesheets hiding the credit, not script,
@@ -171,6 +177,16 @@ export class AuthStackSignIn extends LitElement
         super.disconnectedCallback();
         window.removeEventListener('pageshow', this._onPageShow);
         authManager.removeEventListener('license', this._onLicense);
+    }
+
+    // The "sent" panel takes the form's place, and "Send again" brings the form back. Focus follows
+    // each, so a keyboard or a screen reader is where the change is, and the panel's text is read out.
+    protected override updated(changed: PropertyValues): void
+    {
+        if (!changed.has('_mlStatus')) return;
+
+        if (this._mlStatus === 'sent') this._sentPanel?.focus();
+        else if (changed.get('_mlStatus') === 'sent') this._mlField?.focus();
     }
 
     private applyLicense(status: LicenseStatus | undefined): void
@@ -284,7 +300,7 @@ export class AuthStackSignIn extends LitElement
                 if (this._mlStatus === 'sent')
                 {
                     return html`
-                        <div class="authstack-sign-in__ml-sent">
+                        <div class="authstack-sign-in__ml-sent" role="status" tabindex="-1">
                             <svg class="authstack-sign-in__ml-sent-icon" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8"/>
                                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
@@ -306,11 +322,11 @@ export class AuthStackSignIn extends LitElement
                 return html`
                     <form class="authstack-sign-in__ml" @submit=${this.handleMagicLinkSubmit} novalidate>
                         <div class="authstack-sign-in__ml-field">
-                            <label class="authstack-sign-in__ml-label" for="authstack-ml-email">
+                            <label class="authstack-sign-in__ml-label" for=${this._mlEmailId}>
                                 ${ml.label ?? 'Email'}
                             </label>
                             <input
-                                id="authstack-ml-email"
+                                id=${this._mlEmailId}
                                 class="authstack-sign-in__ml-input"
                                 type="email"
                                 .value=${this._mlEmail}

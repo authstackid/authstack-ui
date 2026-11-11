@@ -6,6 +6,7 @@ import { navigate } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { takeUrlParam } from '../url-param.js';
+import { uniqueId } from './unique-id.js';
 
 @customElement('authstack-register')
 export class AuthStackRegister extends LitElement
@@ -16,6 +17,10 @@ export class AuthStackRegister extends LitElement
     @state() private accessor _displayName: string = '';
     @state() private accessor _error: string | null = null;
     @state() private accessor _state: string = '';
+
+    // Per instance, so a page with two of these keeps each label on its own field.
+    private readonly _emailId = uniqueId('authstack-register-email');
+    private readonly _nameId = uniqueId('authstack-register-name');
 
     private _onPageShow = (e: PageTransitionEvent): void =>
     {
@@ -151,9 +156,9 @@ export class AuthStackRegister extends LitElement
         return html`
             <form class="authstack-register" @submit=${this.handleSubmit} novalidate>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-email">${labelEmail}</label>
+                    <label class="authstack-register__label" for=${this._emailId}>${labelEmail}</label>
                     <input
-                        id="authstack-register-email"
+                        id=${this._emailId}
                         class="authstack-register__input authstack-register__input--email"
                         type="email"
                         .value=${this._email}
@@ -161,9 +166,9 @@ export class AuthStackRegister extends LitElement
                         aria-readonly="true" />
                 </div>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-name">${labelName}</label>
+                    <label class="authstack-register__label" for=${this._nameId}>${labelName}</label>
                     <input
-                        id="authstack-register-name"
+                        id=${this._nameId}
                         class="authstack-register__input authstack-register__input--name"
                         type="text"
                         .value=${this._displayName}

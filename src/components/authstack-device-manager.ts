@@ -22,7 +22,15 @@ export class AuthStackDeviceManager extends LitElement
     @state() private accessor _draft = '';
     @state() private accessor _confirming: string | null = null;
     @state() private accessor _busy: string | null = null;
+    // What the last rename or removal did, said in a live region: the control that was pressed is gone.
+    @state() private accessor _status: string | null = null;
     @query('input[data-action="draft"]') private accessor _draftField!: HTMLInputElement | null;
+    @query('[data-focus]') private accessor _focusTarget!: HTMLElement | null;
+
+    // Where focus goes after the next render, by `action:credentialId` or `list`. The control that was
+    // pressed leaves the page with it, and focus would otherwise fall back to the top of the document.
+    // Not state: it is set just before the change that renders, and read once, in updated().
+    private _focus: string | null = null;
 
     override createRenderRoot(): HTMLElement
     {
@@ -57,6 +65,12 @@ export class AuthStackDeviceManager extends LitElement
             this._draftField?.focus();
             this._draftField?.select();
         }
+
+        if (this._focus !== null)
+        {
+            this._focusTarget?.focus();
+            this._focus = null;
+        }
     }
 
     private async load(): Promise<void>
@@ -86,10 +100,10 @@ export class AuthStackDeviceManager extends LitElement
         {
             case 'rename':  this.startRename(device); break;
             case 'save':    void this.saveRename(device); break;
-            case 'cancel':  this._renaming = null; break;
+            case 'cancel':  this.endRename(device); break;
             case 'remove':  this.startRemove(device); break;
             case 'confirm': void this.confirmRemove(device); break;
-            case 'keep':    this._confirming = null; break;
+            case 'keep':    this.endRemove(device); break;
         }
     }
 
@@ -99,7 +113,7 @@ export class AuthStackDeviceManager extends LitElement
         const device = this.deviceOf(input);
         if (!input || !device) return;
 
-        if (e.key === 'Escape') this._renaming = null;
+        if (e.key === 'Escape') this.endRename(device);
         else if (e.key === 'Enter') void this.saveRename(device);
     }
 
@@ -121,6 +135,20 @@ export class AuthStackDeviceManager extends LitElement
         this._renaming = device.credentialId;
         this._draft = device.name;
         this._error = null;
+        this._status = null;
+    }
+
+    // Back to the row's own buttons, with focus on the one that started it.
+    private endRename(device: PasskeyDevice): void
+    {
+        this._focus = `rename:${device.credentialId}`;
+        this._renaming = null;
+    }
+
+    private endRemove(device: PasskeyDevice): void
+    {
+        this._focus = `remove:${device.credentialId}`;
+        this._confirming = null;
     }
 
     private async saveRename(device: PasskeyDevice): Promise<void>
@@ -138,7 +166,8 @@ export class AuthStackDeviceManager extends LitElement
         {
             const renamed = await authManager.renamePasskey(device.credentialId, name);
             this._devices = this._devices?.map(d => d.credentialId === renamed.credentialId ? renamed : d) ?? null;
-            this._renaming = null;
+            this._status = `Renamed to ${AuthStackDeviceManager.label(renamed)}.`;
+            this.endRename(device);
         }
         catch (err)
         {
@@ -153,8 +182,11 @@ export class AuthStackDeviceManager extends LitElement
     private startRemove(device: PasskeyDevice): void
     {
         this._renaming = null;
+        // On "Keep", not "Remove": the safe answer is the one a stray Enter gives.
+        this._focus = `keep:${device.credentialId}`;
         this._confirming = device.credentialId;
         this._error = null;
+        this._status = null;
     }
 
     private async confirmRemove(device: PasskeyDevice): Promise<void>
@@ -165,6 +197,8 @@ export class AuthStackDeviceManager extends LitElement
         {
             await authManager.removePasskey(device.credentialId);
             this._devices = this._devices?.filter(d => d.credentialId !== device.credentialId) ?? null;
+            this._status = `Removed ${AuthStackDeviceManager.label(device)}.`;
+            this._focus = 'list';
             this._confirming = null;
             this.dispatchEvent(new CustomEvent('authstack-passkey-removed', {
                 bubbles:  true,
@@ -188,6 +222,7 @@ export class AuthStackDeviceManager extends LitElement
         this._error = passkeyFailureMessage(err);
         if (err instanceof PasskeyError && err.code === 'passkey_not_found')
         {
+            this._focus = 'list';
             this._renaming = null;
             this._confirming = null;
             await this.load();
@@ -239,7 +274,7 @@ export class AuthStackDeviceManager extends LitElement
                 <button class="authstack-device-manager__btn authstack-device-manager__btn--danger" type="button"
                     data-action="confirm" ?disabled=${busy}>Remove</button>
                 <button class="authstack-device-manager__btn" type="button"
-                    data-action="keep" ?disabled=${busy}>Keep</button>
+                    data-action="keep" ?data-focus=${this._focus === `keep:${device.credentialId}`} ?disabled=${busy}>Keep</button>
             </div>
         `;
     }
@@ -250,9 +285,11 @@ export class AuthStackDeviceManager extends LitElement
         return html`
             <div class="authstack-device-manager__actions">
                 <button class="authstack-device-manager__btn" type="button"
-                    data-action="rename" aria-label=${`Rename ${name}`}>Rename</button>
+                    data-action="rename" ?data-focus=${this._focus === `rename:${device.credentialId}`}
+                    aria-label=${`Rename ${name}`}>Rename</button>
                 <button class="authstack-device-manager__btn" type="button"
-                    data-action="remove" aria-label=${`Remove ${name}`}>Remove</button>
+                    data-action="remove" ?data-focus=${this._focus === `remove:${device.credentialId}`}
+                    aria-label=${`Remove ${name}`}>Remove</button>
             </div>
         `;
     }
@@ -282,12 +319,14 @@ export class AuthStackDeviceManager extends LitElement
         const devices = this._devices;
         return html`
             ${this._error ? html`<div class="authstack-passkey__error" role="alert">${this._error}</div>` : nothing}
+            <div class="authstack-device-manager__status" role="status">${this._status ?? nothing}</div>
             ${devices === null
                 ? this._error ? nothing : html`<p class="authstack-device-manager__loading" role="status">Loading your passkeys…</p>`
                 : devices.length === 0
-                    ? html`<p class="authstack-device-manager__empty">You have no passkeys yet.</p>`
+                    ? html`<p class="authstack-device-manager__empty" tabindex="-1" ?data-focus=${this._focus === 'list'}>You have no passkeys yet.</p>`
                     : html`
-                        <ul class="authstack-device-manager__list" aria-label="Your passkeys"
+                        <ul class="authstack-device-manager__list" aria-label="Your passkeys" tabindex="-1"
+                            ?data-focus=${this._focus === 'list'}
                             @click=${this.handleClick} @keydown=${this.handleKeydown} @input=${this.handleInput}>
                             ${repeat(devices, d => d.credentialId, d => this.renderDevice(d))}
                         </ul>
