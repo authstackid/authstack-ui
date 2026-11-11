@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- %ADMIN_BASE%, %ADMIN_VERSION% and %ADMIN_VERSION_PLAIN% are filled in per request by
-     AdminEndpoints.ServePage.
+<!-- %ADMIN_BASE%, %ADMIN_VERSION%, %ADMIN_VERSION_PLAIN% and %ADMIN_FRONTEND_URL% are filled in per
+     request by AdminEndpoints.ServePage.
      %ADMIN_BASE% (/{prefix}/admin/) lets deep links (e.g. /{prefix}/admin/users) resolve the
      assets below against the page's real mount point instead of their own path segment.
      %ADMIN_VERSION% is the package version this build was packed with — a path segment on every
@@ -13,7 +13,9 @@
      URL-escaped, since it sits in a path.
      %ADMIN_VERSION_PLAIN% is the same string unescaped, for <admin-app>'s version attribute — a
      plain HTML attribute, not a URL, so the escaped form would show a literal "%2B" for the "+"
-     a git-checkout build's version carries. -->
+     a git-checkout build's version carries.
+     %ADMIN_FRONTEND_URL% is the app's address, HTML-encoded, for <admin-app>'s frontend-url attribute:
+     where "Go to sign-in" leads. A page with no session can't ask the config for it. -->
 <base href="%ADMIN_BASE%">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AuthStack Admin</title>
@@ -23,6 +25,6 @@
 <script src="assets/%ADMIN_VERSION%/admin.js"></script>
 </head>
 <body>
-<admin-app version="%ADMIN_VERSION_PLAIN%"></admin-app>
+<admin-app version="%ADMIN_VERSION_PLAIN%" frontend-url="%ADMIN_FRONTEND_URL%"></admin-app>
 </body>
 </html>
