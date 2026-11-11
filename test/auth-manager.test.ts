@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AuthManager } from '../src/auth-manager.js';
+import { AuthManager, MagicLinkError } from '../src/auth-manager.js';
 
 function makeManager(apiBase = 'https://api.example.com/api/v1/auth')
 {
@@ -104,7 +104,7 @@ describe('exchangeNonce', () =>
         expect(manager.error).toBe('State token not found or expired.');
     });
 
-    it('encodes the nonce in the request URL', async () =>
+    it('posts the nonce in the body and never puts it in the URL', async () =>
     {
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true,
@@ -115,8 +115,11 @@ describe('exchangeNonce', () =>
         const manager = makeManager();
         await manager.exchangeNonce('nonce with spaces');
 
-        const calledUrl = fetchMock.mock.calls[0][0] as string;
-        expect(calledUrl).toContain('nonce%20with%20spaces');
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('https://api.example.com/api/v1/auth/exchange');
+        expect(init.method).toBe('POST');
+        expect(init.credentials).toBe('include');
+        expect(JSON.parse(init.body as string)).toEqual({ state: 'nonce with spaces' });
     });
 
     it('emits a change event on success', async () =>
@@ -132,6 +135,90 @@ describe('exchangeNonce', () =>
         await manager.exchangeNonce('nonce');
 
         expect(changeCount).toBeGreaterThan(0);
+    });
+});
+
+// ── getRegistrationInfo ───────────────────────────────────────────────────────
+
+describe('getRegistrationInfo', () =>
+{
+    beforeEach(() => vi.restoreAllMocks());
+
+    it('posts the state in the body and returns the email and name', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ status: 'registration_required', email: 'a@example.com', name: 'A' }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const info = await makeManager().getRegistrationInfo('pending-state');
+
+        expect(info).toEqual({ email: 'a@example.com', name: 'A' });
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('https://api.example.com/api/v1/auth/exchange');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body as string)).toEqual({ state: 'pending-state' });
+    });
+});
+
+// ── verifyMagicLink ───────────────────────────────────────────────────────────
+
+describe('verifyMagicLink', () =>
+{
+    beforeEach(() => vi.restoreAllMocks());
+
+    it('posts the token in the body, never the URL, and signs in', async () =>
+    {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ status: 'ok', accessToken: 'at-link' }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const manager = makeManager();
+        await manager.verifyMagicLink('link-token');
+
+        const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+        expect(url).toBe('https://api.example.com/api/v1/auth/magic-link/verify');
+        expect(init.method).toBe('POST');
+        expect(init.credentials).toBe('include');
+        expect(JSON.parse(init.body as string)).toEqual({ token: 'link-token' });
+        expect(manager.isAuthenticated).toBe(true);
+        expect(manager.accessToken).toBe('at-link');
+    });
+
+    it('throws a MagicLinkError with the backend\'s code when the link is refused', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: false,
+            status: 404,
+            json: async () => ({ error: 'link_expired', message: 'This sign-in link has expired or was already used.' }),
+        }));
+
+        const manager = makeManager();
+        const failure = await manager.verifyMagicLink('spent').catch((err: unknown) => err);
+
+        expect(failure).toBeInstanceOf(MagicLinkError);
+        expect((failure as MagicLinkError).code).toBe('link_expired');
+        expect((failure as MagicLinkError).message).toBe('This sign-in link has expired or was already used.');
+        expect(manager.status).toBe('error');
+        expect(manager.isAuthenticated).toBe(false);
+    });
+
+    it('leaves the code out when the answer has no error body', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            ok: false,
+            status: 502,
+            json: async () => { throw new Error('not json'); },
+        }));
+
+        const failure = await makeManager().verifyMagicLink('t').catch((err: unknown) => err);
+
+        expect(failure).toBeInstanceOf(MagicLinkError);
+        expect((failure as MagicLinkError).code).toBeUndefined();
+        expect((failure as MagicLinkError).message).toBe('Sign-in failed (502)');
     });
 });
 

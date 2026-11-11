@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
 import { getConfig, redirectIfSignedIn } from '../config.js';
 import { navigate } from '../navigate.js';
+import { takeUrlParam } from '../url-param.js';
 
 @customElement('authstack-register')
 export class AuthStackRegister extends LitElement
@@ -38,33 +39,9 @@ export class AuthStackRegister extends LitElement
             return;
         }
 
-        const urlNonce = new URLSearchParams(window.location.search).get('state')
-            ?? (() =>
-            {
-                const h = window.location.hash.slice(1);
-                const q = h.indexOf('?');
-                return new URLSearchParams(q >= 0 ? h.slice(q + 1) : h).get('state');
-            })();
-
-        if (window.location.search.includes('state='))
-        {
-            const params = new URLSearchParams(window.location.search);
-            params.delete('state');
-            const qs = params.toString();
-            history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
-        }
-        else if (window.location.hash.includes('state='))
-        {
-            const hashContent = window.location.hash.slice(1);
-            const q = hashContent.indexOf('?');
-            if (q >= 0)
-            {
-                const hashParams = new URLSearchParams(hashContent.slice(q + 1));
-                hashParams.delete('state');
-                const newHash = hashContent.slice(0, q) + (hashParams.toString() ? '?' + hashParams.toString() : '');
-                history.replaceState(null, '', window.location.pathname + window.location.search + '#' + newHash);
-            }
-        }
+        // The pending registration's state, from the fragment the callback sent here with, and out of
+        // the address bar at once. It stays valid until the person confirms.
+        const urlNonce = takeUrlParam('state');
 
         // On a page refresh the URL nonce is gone (stripped above on first load).
         // Fall back to the nonce saved in sessionStorage so the form survives a refresh.

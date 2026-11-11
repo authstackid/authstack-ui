@@ -89,8 +89,9 @@ so you place it yourself only to put it elsewhere.
 ## The callback and registration routes
 
 The sign-in passes through two routes of your app. The callback is the one the backend sends the browser to after
-every sign-in. It redeems the one-time nonce in the URL for a session and goes to `redirects.signedIn`, or to
-`redirects.register` for a first-time person signing in with a provider, where they confirm their name:
+every sign-in, and the page a magic link in an email opens. It redeems the one-time nonce in the URL for a session,
+or, for a magic link, signs in with the link's token, and goes to `redirects.signedIn`, or to `redirects.register`
+for a first-time person signing in with a provider, where they confirm their name:
 
 ```html
 <authstack-callback></authstack-callback>   <!-- /auth/callback, or the backend's FrontendCallbackPath -->
@@ -98,7 +99,13 @@ every sign-in. It redeems the one-time nonce in the URL for a session and goes t
 ```
 
 A failed sign-in arrives at the callback with `?error=<code>` in place of the nonce, and the element shows the
-wording for the code, with the other providers to try.
+wording for the code, with the other providers to try. A magic link the backend refuses shows the same wording
+for its code.
+
+The nonce, the magic link's token and the registration state are in the URL fragment (`/auth/callback#nonce=…`, or
+after the `?` of the route when you route in the hash: `/#/auth/callback?nonce=…`), which a browser never sends to a
+server, and the elements post them in a request body. No request log of your app, proxy or analytics holds them. The
+elements take them out of the address bar as soon as they have read them.
 
 ## Passkeys
 

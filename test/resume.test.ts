@@ -113,8 +113,8 @@ describe('reauthOnResume', () =>
 
     async function signInWithMagicLink(): Promise<void>
     {
-        stubBackend({ '/exchange?state=n': () => jsonResponse({ status: 'ok', accessToken: 'at-1' }) });
-        await authManager.exchangeNonce('n');
+        stubBackend({ '/magic-link/verify': () => jsonResponse({ status: 'ok', accessToken: 'at-1' }) });
+        await authManager.verifyMagicLink('t');
     }
 
     it('renews a live session without a prompt or the sign-in screen', async () =>
