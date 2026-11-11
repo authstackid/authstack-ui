@@ -1,7 +1,7 @@
 import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { getConfig, redirectIfSignedIn, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
+import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
 import type { ErrorResponse } from '../contract.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
@@ -124,9 +124,7 @@ export class AuthStackSignIn extends LitElement
     {
         if (!e.persisted) return;
         this._loadingProvider = null;
-        // config.js refreshes tokens on persisted pageshow (its listener runs first),
-        // so authManager.ready reflects the refreshed state by the time we check.
-        if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
+        if (!this.noRedirect) void redirectIfSignedInAfterRestore();
     };
 
     private _onLicense = (): void =>

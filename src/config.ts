@@ -123,6 +123,22 @@ export function redirectIfSignedIn(): void
     navigate(config.redirects.signedIn, config.mode, { replace: true });
 }
 
+/**
+ * For a page the browser brought back from its back/forward cache, which has the state it was frozen
+ * with: another tab may have signed the person in since, and nothing else asks. Refreshes the session,
+ * then sends a signed-in person on. No session, or none the backend could answer for, leaves the
+ * person where they are.
+ */
+export async function redirectIfSignedInAfterRestore(): Promise<void>
+{
+    try
+    {
+        await authManager.refreshTokens();
+    }
+    catch { /* nobody is signed in, or the backend can't say: this page stays */ }
+    redirectIfSignedIn();
+}
+
 export async function signOut(): Promise<void>
 {
     const config = getConfig();

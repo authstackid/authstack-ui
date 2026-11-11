@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
-import { getConfig, redirectIfSignedIn } from '../config.js';
+import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore } from '../config.js';
 import { navigate } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
@@ -19,7 +19,7 @@ export class AuthStackRegister extends LitElement
 
     private _onPageShow = (e: PageTransitionEvent): void =>
     {
-        if (e.persisted && !this.noRedirect) redirectIfSignedIn();
+        if (e.persisted && !this.noRedirect) void redirectIfSignedInAfterRestore();
     };
 
     override createRenderRoot(): HTMLElement
@@ -30,7 +30,9 @@ export class AuthStackRegister extends LitElement
     override async connectedCallback(): Promise<void>
     {
         super.connectedCallback();
-        if (!this.noRedirect) redirectIfSignedIn();
+        // Redirect only after the silent refresh settles — checking synchronously
+        // always sees no token because auth state is established asynchronously.
+        if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
         window.addEventListener('pageshow', this._onPageShow);
 
         // Reattached to the page: the state is held already, and the URL no longer has it.
@@ -133,7 +135,7 @@ export class AuthStackRegister extends LitElement
             return html`
                 <div class="authstack-register authstack-register--error" role="alert">
                     <span>${this._error}</span>
-                    <a class="authstack-register__back" href="/">Back to sign in</a>
+                    <a class="authstack-register__back" href=${getConfig()?.redirects.signedOut ?? '/'}>Back to sign in</a>
                 </div>
             `;
         }
