@@ -142,6 +142,51 @@ describe('reauthOnResume', () =>
         expect(window.location.pathname).toBe('/');
     });
 
+    it('offers the prompt only the passkey the page was signed in with', async () =>
+    {
+        const credentialsGet = await signInWithPasskey();
+        stubBackend({ '/refresh': () => jsonResponse({}, 401), ...passkeyRoutes('at-2') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(authManager.accessToken).toBe('at-2'));
+        const { publicKey } = credentialsGet.mock.calls[0][0] as CredentialRequestOptions;
+        expect(publicKey?.allowCredentials).toHaveLength(1);
+        expect(bytesToBase64Url(publicKey!.allowCredentials![0].id as ArrayBuffer)).toBe('AQID');
+    });
+
+    it("does not unlock the page with another person's passkey", async () =>
+    {
+        // A's page, on a shared device. B taps their own passkey, which a browser that didn't honour
+        // the list could well answer with. The page must not end up signed in as B.
+        await signInWithPasskey();
+        const others = { ...ASSERTED, id: 'BAUG', rawId: bytes(4, 5, 6) };
+        stubBrowser(async () => others);
+        const backend = stubBackend({ '/refresh': () => jsonResponse({}, 401), ...passkeyRoutes('at-for-b') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+        expect(authManager.isAuthenticated).toBe(false);
+        expect(authManager.accessToken).toBeNull();
+        // B's assertion never reached the backend, so there is no session for B either.
+        expect(backend.mock.calls.map(call => call[0])).not.toContain(`${BASE}/passkey/login/complete`);
+    });
+
+    it('treats the mark an earlier version left as no passkey at all', async () =>
+    {
+        const credentialsGet = stubBrowser();
+        stubBackend({ '/magic-link/verify': () => jsonResponse({ status: 'ok', accessToken: 'at-1' }) });
+        await authManager.verifyMagicLink('t');
+        localStorage.setItem('authstack_passkey_sign_in', 'true');
+        stubBackend({ '/refresh': () => jsonResponse({}, 401), ...passkeyRoutes('at-2') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+        expect(credentialsGet).not.toHaveBeenCalled();
+    });
+
     it('shows the sign-in screen, with no prompt, to a user who signed in by magic link', async () =>
     {
         const credentialsGet = stubBrowser();

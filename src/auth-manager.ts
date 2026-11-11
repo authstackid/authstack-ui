@@ -13,6 +13,7 @@ import type {
 import { getPrfOutput, prfOutputOf, type PrfOutputHandler } from './prf.js';
 import {
     assertionToJson,
+    base64UrlToBytes,
     bytesToBase64Url,
     passkeysSupported,
     prfSaltOf,
@@ -107,10 +108,11 @@ interface AuthManagerConfig {
 // cross-origin apps can read it.
 const LICENSE_HEADER = 'X-AuthStack';
 
-// Set while the last sign-in in this browser was by passkey. The session's method isn't visible to
-// the page, and an expired session is gone from the backend, so this is what tells the resume
-// check to open the passkey prompt rather than the sign-in screen. It only picks the prompt: it
-// never grants access.
+// Holds the id of the passkey the last sign-in in this browser was made with, while it was by passkey.
+// The session's method isn't visible to the page, and an expired session is gone from the backend, so
+// this is what tells the resume check to open the passkey prompt rather than the sign-in screen, and
+// which passkey to ask for: the prompt offers that one only, so another person's passkey on a shared
+// device cannot unlock the page. It only picks the prompt: it never grants access.
 const PASSKEY_SIGN_IN_KEY = 'authstack_passkey_sign_in';
 
 // How long logout() waits for a refresh already in flight before it aborts it, so a request that
@@ -174,8 +176,19 @@ export class AuthManager extends EventTarget
     /** True when the last sign-in in this browser was by passkey. A hint kept in localStorage, so false when storage is blocked. */
     get lastSignInWasPasskey(): boolean
     {
-        try { return localStorage.getItem(PASSKEY_SIGN_IN_KEY) === 'true'; }
-        catch { return false; }
+        return this.lastPasskeyCredentialId !== null;
+    }
+    /** The id of the passkey the last sign-in in this browser was made with, or null when it was by something else. */
+    get lastPasskeyCredentialId(): string | null
+    {
+        try
+        {
+            // 'true' is what an earlier version kept here, when it remembered only that there was a
+            // passkey. It names none, so it is no more use than nothing.
+            const stored = localStorage.getItem(PASSKEY_SIGN_IN_KEY);
+            return stored && stored !== 'true' ? stored : null;
+        }
+        catch { return null; }
     }
     /** License state last reported by the backend, or undefined until a response has reported it. */
     get licenseStatus(): LicenseStatus | undefined { return this._licenseStatus; }
@@ -245,7 +258,7 @@ export class AuthManager extends EventTarget
         }
 
         this._deliver(data);
-        AuthManager._rememberPasskeySignIn(false);
+        AuthManager._rememberPasskeySignIn(null);
         return { status: 'ok' };
     }
 
@@ -276,7 +289,7 @@ export class AuthManager extends EventTarget
         }
 
         this._deliver(await res.json() as TokenResponse);
-        AuthManager._rememberPasskeySignIn(false);
+        AuthManager._rememberPasskeySignIn(null);
     }
 
     /**
@@ -338,7 +351,7 @@ export class AuthManager extends EventTarget
         }
 
         this._deliver(await res.json() as TokenResponse);
-        AuthManager._rememberPasskeySignIn(false);
+        AuthManager._rememberPasskeySignIn(null);
     }
 
     /**
@@ -510,7 +523,7 @@ export class AuthManager extends EventTarget
             credential:  registrationToJson(credential),
         }, { authenticated: !proof });
 
-        if (result) this._signedIn(result);
+        if (result) this._signedIn(result, bytesToBase64Url(credential.rawId));
 
         if (options.onPrfOutput)
         {
@@ -526,13 +539,17 @@ export class AuthManager extends EventTarget
      * the autofill of a field marked `autocomplete="… webauthn"`; abort it through `signal` before
      * starting another.
      *
+     * With `credentialId`, only that passkey is offered, and a different one is refused before the
+     * sign-in is completed: for a page that is signed in already and must not end up signed in as
+     * someone else, such as one unlocking after its session expired on a shared device.
+     *
      * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
      * passkey's output once the user is signed in, and the returned promise waits for it.
      *
-     * Throws PasskeyError on failure.
+     * Throws PasskeyError on failure (`wrong_passkey` when `credentialId` is given and another passkey answered).
      */
     async signInWithPasskey(
-        options: { conditional?: boolean; signal?: AbortSignal; onPrfOutput?: PrfOutputHandler } = {},
+        options: { conditional?: boolean; signal?: AbortSignal; onPrfOutput?: PrfOutputHandler; credentialId?: string } = {},
     ): Promise<void>
     {
         AuthManager._requirePasskeys();
@@ -540,17 +557,27 @@ export class AuthManager extends EventTarget
         const begin = await this._postPasskey('/passkey/login/begin') as
             PasskeyOptionsResponse<RequestOptionsJson>;
 
+        const publicKey = toRequestOptions(begin.options);
+        if (options.credentialId)
+            publicKey.allowCredentials = [{ type: 'public-key', id: base64UrlToBytes(options.credentialId) }];
+
         const credential = await runCeremony(() => navigator.credentials.get({
-            publicKey: toRequestOptions(begin.options),
+            publicKey,
             mediation: options.conditional ? 'conditional' : 'optional',
             signal:    options.signal,
         }));
+
+        // The browser only offers what allowCredentials lists, but the page doesn't rely on that: the
+        // sign-in is completed only for the passkey it asked for.
+        const credentialId = bytesToBase64Url(credential.rawId);
+        if (options.credentialId && credentialId !== options.credentialId)
+            throw new PasskeyError('wrong_passkey', 'That passkey is not the one this page was signed in with.');
 
         const result = await this._postPasskey('/passkey/login/complete', {
             challengeId: begin.challengeId,
             credential:  assertionToJson(credential),
         });
-        this._signedIn(result!);
+        this._signedIn(result!, credentialId);
 
         // Only when the backend asked for PRF, as at registration: with EnablePrf off nothing changes.
         if (options.onPrfOutput && prfSaltOf(begin.options))
@@ -670,10 +697,10 @@ export class AuthManager extends EventTarget
         return res.status === 204 ? null : await res.json();
     }
 
-    private _signedIn(data: unknown): void
+    private _signedIn(data: unknown, credentialId: string): void
     {
         this._deliver(data as TokenResponse);
-        AuthManager._rememberPasskeySignIn(true);
+        AuthManager._rememberPasskeySignIn(credentialId);
     }
 
     /** Signs in with the access token as the backend delivered it: in the body, or in its cookie. */
@@ -685,11 +712,12 @@ export class AuthManager extends EventTarget
             this.setTokens({ accessToken: tokens.accessToken });
     }
 
-    private static _rememberPasskeySignIn(passkey: boolean): void
+    /** Remembers the passkey a sign-in was made with, or with null that it was made some other way. */
+    private static _rememberPasskeySignIn(credentialId: string | null): void
     {
         try
         {
-            if (passkey) localStorage.setItem(PASSKEY_SIGN_IN_KEY, 'true');
+            if (credentialId) localStorage.setItem(PASSKEY_SIGN_IN_KEY, credentialId);
             else localStorage.removeItem(PASSKEY_SIGN_IN_KEY);
         }
         catch { /* storage blocked: an expired session then falls back to the sign-in screen */ }
