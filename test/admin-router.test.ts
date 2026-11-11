@@ -61,6 +61,8 @@ describe('admin routes', () =>
         ['/authstack/admin/', { page: 'dashboard' }],
         ['/authstack/admin/users', { page: 'users' }],
         ['/authstack/admin/users/u%201', { page: 'user', userId: 'u 1' }],
+        ['/authstack/admin/users/100%', { page: 'user', userId: '100%' }],
+        ['/authstack/admin/users/%E0%A4%A', { page: 'user', userId: '%E0%A4%A' }],
         ['/authstack/admin/config', { page: 'config' }],
         ['/authstack/admin/nowhere', { page: 'dashboard' }],
     ])('parses %s', (path, route) =>
