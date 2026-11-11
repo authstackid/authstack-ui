@@ -152,6 +152,35 @@ describe('passkey autofill', function ()
         Reflect.deleteProperty(navigator.credentials, 'get');
     });
 
+    describe('the destination a sign-in hook chose', () =>
+    {
+        const originalUrl = window.location.href;
+
+        afterEach(() =>
+        {
+            history.replaceState(null, '', originalUrl);
+        });
+
+        const cases: [string, string, string][] = [
+            ['goes there after a passkey sign-in', '/onboarding', '/onboarding'],
+            ['goes to the configured route instead for a destination on another site', 'https://evil.example/phish', '/dashboard'],
+        ];
+
+        for (const [name, chosen, lands] of cases)
+        {
+            it(name, async () =>
+            {
+                stubBackend({ complete: async () => answer(200, { accessToken: 'at', redirectUrl: chosen }) });
+                stubBrowser(pickOnce());
+
+                // Without no-redirect: this component navigates on its own.
+                await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in></authstack-passkey-sign-in>`);
+
+                await waitUntil(() => window.location.pathname === lands, `the page did not go to ${lands}`, { timeout: 3000 });
+            });
+        }
+    });
+
     describe('after a failure that a new request would not change', () =>
     {
         const cases: Record<string, () => void> = {

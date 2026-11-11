@@ -116,8 +116,9 @@ export class AuthStackCallback extends LitElement
         // The nonce, or the token of a magic link, is a secret the backend put in the URL fragment,
         // which no server receives. It is taken out of the address bar as early as possible, so it
         // is not in the history entry, a bookmark or a shared link, and a refresh doesn't offer it
-        // again. It is one-time either way: the server spends it on the first request that
-        // carries it.
+        // again. A nonce or token that signs in is spent by the first request that carries it. The
+        // state of a registration is not: it stays valid until the person confirms, and only the
+        // browser that signed in can use it (the backend's registration cookie).
         const token = takeUrlParam('token');
         const nonce = takeUrlParam('nonce');
 

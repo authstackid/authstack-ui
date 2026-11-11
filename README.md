@@ -54,10 +54,10 @@ void authManager.refreshTokens().catch(() => {});
 |---|---|
 | `baseUrl` | Where the backend's AuthStack endpoints are, such as `/authstack` |
 | `mode` | How the elements navigate: `'spa'` with `history.pushState`, `'hash'` with hash routes, or `'mpa'` with a full page load. `'spa'` by default |
-| `redirects` | `signedIn` after a sign-in, `register` the route of `<authstack-register>`, `registered` after registration, and `signedOut` after a sign-out or a lost session, `/` by default |
+| `redirects` | `signedIn` after a sign-in, unless the sign-in hook chose a destination (a path on your app or a URL on its origin), `register` the route of `<authstack-register>`, `registered` after registration, and `signedOut` after a sign-out or a lost session, `/` by default |
 | `signInItems` | What `<authstack-sign-in>` draws, in order, below |
 | `registerItems` | The labels of `<authstack-register>`: items with `id` `email`, `name` or `submit`, each with a `label` |
-| `reauthOnResume` | Checks the session each time the page returns to the foreground. A session the backend refuses ends at `redirects.signedOut`, after a passkey prompt when the last sign-in used one |
+| `reauthOnResume` | Checks the session each time the page returns to the foreground. A session the backend refuses ends at `redirects.signedOut`, after a passkey prompt when the last sign-in used one, which offers that passkey only |
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
 isn't restored on page load.
@@ -90,7 +90,7 @@ so you place it yourself only to put it elsewhere.
 
 The sign-in passes through two routes of your app. The callback is the one the backend sends the browser to after
 every sign-in, and the page a magic link in an email opens. It redeems the one-time nonce in the URL for a session,
-or, for a magic link, signs in with the link's token, and goes to `redirects.signedIn`, or to `redirects.register`
+or, for a magic link, signs in with the link's token, and goes to `redirects.signedIn`, or to the destination the sign-in hook chose, or to `redirects.register`
 for a first-time person signing in with a provider, where they confirm their name:
 
 ```html
