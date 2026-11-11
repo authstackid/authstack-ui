@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
-import type { ErrorResponse } from '../contract.js';
+import type { ErrorCode, ErrorResponse } from '../contract.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
 import './authstack-passkey-sign-in.js';
 
@@ -94,6 +94,19 @@ const attributionStyles = css`
         height: 0.875rem;
     }
 `;
+
+/**
+ * Wording for a magic link that could not be sent, keyed by the code the backend answers with. The
+ * form shows this and never the backend's own `message`, as the callback and the passkey steps do, so
+ * every screen of the library speaks in one voice. `/magic-link/send` answers 400 `invalid_email`,
+ * 429 `rate_limited` and 500 `server_error`; the rest, and a request that never arrived, read the same.
+ */
+const MAGIC_LINK_COPY: Partial<Record<ErrorCode, string>> = {
+    invalid_email: 'Enter a valid email address.',
+    rate_limited: 'Too many sign-in links for this address. Try again later.',
+};
+
+const MAGIC_LINK_FAILURE = 'Something went wrong. Please try again.';
 
 @customElement('authstack-sign-in')
 export class AuthStackSignIn extends LitElement
@@ -216,15 +229,18 @@ export class AuthStackSignIn extends LitElement
             if (!res.ok)
             {
                 const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-                throw new Error(body.message ?? `Request failed (${res.status})`);
+                this._mlStatus = 'idle';
+                this._mlError = (body.error && MAGIC_LINK_COPY[body.error]) || MAGIC_LINK_FAILURE;
+                return;
             }
 
             this._mlStatus = 'sent';
         }
-        catch (err)
+        catch
         {
+            // The request never arrived, or the answer could not be read.
             this._mlStatus = 'idle';
-            this._mlError = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+            this._mlError = MAGIC_LINK_FAILURE;
         }
     }
 
