@@ -87,8 +87,16 @@ export function configure(config: AuthStackConfig): void
     };
     authManager.configure({ baseUrl: _config.baseUrl });
 
-    if (config.reauthOnResume) watchResume(showSignInScreen);
+    if (config.reauthOnResume) watchResume(showSignInScreen, unlockPrfHandler(config));
     else stopWatchingResume();
+}
+
+// The unlock is a passkey sign-in like the one on the page, so the handler the passkey item has for
+// that one gets this one's output too.
+function unlockPrfHandler(config: AuthStackConfig): PrfOutputHandler | undefined
+{
+    const passkey = config.signInItems?.find((item): item is PasskeyConfig => 'id' in item && item.id === 'passkey');
+    return passkey?.onPrfOutput;
 }
 
 export function getConfig(): ResolvedConfig | null
