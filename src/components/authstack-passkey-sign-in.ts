@@ -1,5 +1,5 @@
-import { LitElement, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
 import { autofillRestartDelay, autofillRestartsAfter } from '../autofill-policy.js';
 import { getConfig, type PasskeyConfig } from '../config.js';
@@ -8,6 +8,7 @@ import type { PrfOutputHandler } from '../prf.js';
 import { signedInDestination } from '../redirect.js';
 import { conditionalMediationSupported } from '../webauthn.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
+import { uniqueId } from './unique-id.js';
 
 /**
  * Passkey sign-in and sign-up. Rendered by <authstack-sign-in> for a `{ id: 'passkey' }` item, or
@@ -36,6 +37,13 @@ export class AuthStackPasskeySignIn extends LitElement
     @state() private accessor _email = '';
     @state() private accessor _code = '';
     @state() private accessor _error: string | null = null;
+    @query('input[type="email"]') private accessor _emailField!: HTMLInputElement | null;
+    @query('.authstack-passkey__input--code') private accessor _codeField!: HTMLInputElement | null;
+
+    // Per instance, so a page with two of these keeps each label on its own field.
+    private readonly _emailId = uniqueId('authstack-passkey-email');
+    private readonly _codeId = uniqueId('authstack-passkey-code');
+    private readonly _hintId = uniqueId('authstack-passkey-hint');
 
     // The background request behind the autofill. Only one WebAuthn request can run at a time, so
     // it is aborted before the prompt opens and restarted when the prompt is done.
@@ -52,6 +60,17 @@ export class AuthStackPasskeySignIn extends LitElement
     {
         // After the first render, so the field the autofill attaches to is already in the page.
         void this.startAutofill();
+    }
+
+    // The step replaces the form the person was in, so focus follows to the field of the new one, and
+    // a screen reader reads its label. Not on the first render: that is the page loading, and the page
+    // keeps its focus.
+    protected override updated(changed: PropertyValues): void
+    {
+        if (!changed.has('_step') || changed.get('_step') === undefined) return;
+
+        if (this._step === 'code') this._codeField?.focus();
+        else this._emailField?.focus();
     }
 
     override disconnectedCallback(): void
@@ -192,7 +211,7 @@ export class AuthStackPasskeySignIn extends LitElement
     {
         const config = getConfig();
         if (!config || this.noRedirect) return;
-        navigate(signedInDestination(config.redirects.signedIn), config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode, { replace: true });
     }
 
     override render()
@@ -205,14 +224,15 @@ export class AuthStackPasskeySignIn extends LitElement
         {
             return html`
                 <form class="authstack-passkey" @submit=${this.handleCreate} novalidate>
-                    <p class="authstack-passkey__sent">
+                    <p class="authstack-passkey__sent" id=${this._hintId}>
                         We sent a 6-digit code to <strong>${this._email.trim()}</strong>.
                         Enter it to create a passkey on this device.
                     </p>
                     <div class="authstack-passkey__field">
-                        <label class="authstack-passkey__label" for="authstack-passkey-code">Code</label>
+                        <label class="authstack-passkey__label" for=${this._codeId}>Code</label>
                         <input
-                            id="authstack-passkey-code"
+                            id=${this._codeId}
+                            aria-describedby=${this._hintId}
                             class="authstack-passkey__input authstack-passkey__input--code"
                             type="text"
                             inputmode="numeric"
@@ -256,12 +276,12 @@ export class AuthStackPasskeySignIn extends LitElement
             </button>
             <form class="authstack-passkey" @submit=${this.handleSendCode} novalidate>
                 <div class="authstack-passkey__field">
-                    <label class="authstack-passkey__label" for="authstack-passkey-email">
+                    <label class="authstack-passkey__label" for=${this._emailId}>
                         ${this.config.emailLabel ?? 'Email'}
                     </label>
                     <!-- "webauthn" is what lets the browser offer passkeys in this field's autofill. -->
                     <input
-                        id="authstack-passkey-email"
+                        id=${this._emailId}
                         class="authstack-passkey__input"
                         type="email"
                         name="email"

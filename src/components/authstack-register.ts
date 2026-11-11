@@ -1,11 +1,12 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
-import { getConfig, redirectIfSignedIn } from '../config.js';
+import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore } from '../config.js';
 import { navigate } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { takeUrlParam } from '../url-param.js';
+import { uniqueId } from './unique-id.js';
 
 @customElement('authstack-register')
 export class AuthStackRegister extends LitElement
@@ -17,9 +18,13 @@ export class AuthStackRegister extends LitElement
     @state() private accessor _error: string | null = null;
     @state() private accessor _state: string = '';
 
+    // Per instance, so a page with two of these keeps each label on its own field.
+    private readonly _emailId = uniqueId('authstack-register-email');
+    private readonly _nameId = uniqueId('authstack-register-name');
+
     private _onPageShow = (e: PageTransitionEvent): void =>
     {
-        if (e.persisted && !this.noRedirect) redirectIfSignedIn();
+        if (e.persisted && !this.noRedirect) void redirectIfSignedInAfterRestore();
     };
 
     override createRenderRoot(): HTMLElement
@@ -30,7 +35,9 @@ export class AuthStackRegister extends LitElement
     override async connectedCallback(): Promise<void>
     {
         super.connectedCallback();
-        if (!this.noRedirect) redirectIfSignedIn();
+        // Redirect only after the silent refresh settles — checking synchronously
+        // always sees no token because auth state is established asynchronously.
+        if (!this.noRedirect) authManager.ready.then(() => redirectIfSignedIn());
         window.addEventListener('pageshow', this._onPageShow);
 
         // Reattached to the page: the state is held already, and the URL no longer has it.
@@ -51,7 +58,7 @@ export class AuthStackRegister extends LitElement
         const nonce = takeUrlParam('state');
         if (!nonce)
         {
-            navigate(config.redirects.signedOut ?? '/', config.mode);
+            navigate(config.redirects.signedOut ?? '/', config.mode, { replace: true });
             return;
         }
 
@@ -108,7 +115,7 @@ export class AuthStackRegister extends LitElement
         try
         {
             await authManager.register(this._state, displayName);
-            navigate(signedInDestination(config.redirects.registered), config.mode);
+            navigate(signedInDestination(config.redirects.registered), config.mode, { replace: true });
         }
         catch (err)
         {
@@ -133,7 +140,7 @@ export class AuthStackRegister extends LitElement
             return html`
                 <div class="authstack-register authstack-register--error" role="alert">
                     <span>${this._error}</span>
-                    <a class="authstack-register__back" href="/">Back to sign in</a>
+                    <a class="authstack-register__back" href=${getConfig()?.redirects.signedOut ?? '/'}>Back to sign in</a>
                 </div>
             `;
         }
@@ -149,9 +156,9 @@ export class AuthStackRegister extends LitElement
         return html`
             <form class="authstack-register" @submit=${this.handleSubmit} novalidate>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-email">${labelEmail}</label>
+                    <label class="authstack-register__label" for=${this._emailId}>${labelEmail}</label>
                     <input
-                        id="authstack-register-email"
+                        id=${this._emailId}
                         class="authstack-register__input authstack-register__input--email"
                         type="email"
                         .value=${this._email}
@@ -159,9 +166,9 @@ export class AuthStackRegister extends LitElement
                         aria-readonly="true" />
                 </div>
                 <div class="authstack-register__field">
-                    <label class="authstack-register__label" for="authstack-register-name">${labelName}</label>
+                    <label class="authstack-register__label" for=${this._nameId}>${labelName}</label>
                     <input
-                        id="authstack-register-name"
+                        id=${this._nameId}
                         class="authstack-register__input authstack-register__input--name"
                         type="text"
                         .value=${this._displayName}

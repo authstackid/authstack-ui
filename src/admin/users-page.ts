@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { adminApi } from './admin-api.js';
-import { adminNavigate } from './admin-router.js';
+import { adminHref, adminLinkClick, adminNavigate } from './admin-router.js';
 
 interface UserRow
 {
@@ -112,9 +112,22 @@ export class AdminUsersPage extends LitElement
         void this._load(null);
     }
 
-    private _openUser(userId: string): void
+    private static _userPath(userId: string): string
     {
-        adminNavigate(`/users/${encodeURIComponent(userId)}`);
+        return `/users/${encodeURIComponent(userId)}`;
+    }
+
+    // A click anywhere on the row opens the user, for a mouse. The email link inside it is what a
+    // keyboard or a screen reader reaches, and it handles its own click, so the row leaves that one alone.
+    private _onRowClick(e: MouseEvent): void
+    {
+        if ((e.target as Element).closest('a')) return;
+        adminNavigate(AdminUsersPage._userPath((e.currentTarget as HTMLElement).dataset.userId!));
+    }
+
+    private _onUserLinkClick(e: MouseEvent): void
+    {
+        adminLinkClick(e, AdminUsersPage._userPath((e.currentTarget as HTMLElement).dataset.userId!));
     }
 
     private static _formatDate(iso: string): string
@@ -130,6 +143,7 @@ export class AdminUsersPage extends LitElement
             <form class="admin-search rl-row rl-gap-s" @submit=${this._onSearchSubmit}>
                 <input
                     type="text"
+                    aria-label="Search by exact email or user id"
                     placeholder="Exact email or user id"
                     .value=${this._searchInput}
                     @input=${(e: InputEvent) => { this._searchInput = (e.target as HTMLInputElement).value; }} />
@@ -154,8 +168,12 @@ export class AdminUsersPage extends LitElement
                         </thead>
                         <tbody>
                             ${this._rows.map(row => html`
-                                <tr class="admin-table__row" @click=${() => this._openUser(row.userId)}>
-                                    <td>${row.email}</td>
+                                <tr class="admin-table__row" data-user-id=${row.userId} @click=${this._onRowClick}>
+                                    <td>
+                                        <a href=${adminHref(AdminUsersPage._userPath(row.userId))}
+                                           data-user-id=${row.userId}
+                                           @click=${this._onUserLinkClick}>${row.email}</a>
+                                    </td>
                                     <td>${row.name}</td>
                                     <td>${AdminUsersPage._formatDate(row.createdAt)}</td>
                                     <td>${AdminUsersPage._formatDate(row.lastLoginAt)}</td>

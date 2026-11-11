@@ -18,9 +18,14 @@ interface SelfResponse
 
 type ViewState =
     | { kind: 'loading' }
-    | { kind: 'sign-in-required'; signInUrl: string }
+    | { kind: 'sign-in-required' }
     | { kind: 'forbidden' }
     | { kind: 'allowed' };
+
+// Where "Go to sign-in" leads when the page was served without the app's address: the origin's root,
+// which is the app when the app and the backend share an origin, and where the library's own
+// `signedOut` default puts the sign-in. The API prefix, which this link used to point at, is not a page.
+const FALLBACK_SIGN_IN_URL = '/';
 
 // The mark is inlined rather than loaded by URL, so it renders under this page's own
 // `default-src 'self'` CSP with no img-src exception — the same reasoning authstack-sign-in.ts's
@@ -65,6 +70,11 @@ export class AdminApp extends LitElement
     // string already used to cache-bust the asset URLs, just also shown to a human here.
     @property({ type: String }) accessor version = '';
 
+    // The app's own address (FrontendUrl, or BackendUrl when that is empty), filled in by the backend
+    // with the page. A page with no session cannot ask for it: the config that holds it sits behind
+    // the admin check. Empty when neither is set.
+    @property({ type: String, attribute: 'frontend-url' }) accessor frontendUrl = '';
+
     @state() private accessor _view: ViewState = { kind: 'loading' };
     @state() private accessor _self: SelfResponse | null = null;
     @state() private accessor _route: AdminRoute = { page: 'dashboard' };
@@ -96,7 +106,7 @@ export class AdminApp extends LitElement
     {
         if (!await adminApi.refresh())
         {
-            this._view = { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+            this._view = { kind: 'sign-in-required' };
             return;
         }
 
@@ -105,7 +115,7 @@ export class AdminApp extends LitElement
         {
             this._view = result.status === 403
                 ? { kind: 'forbidden' }
-                : { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+                : { kind: 'sign-in-required' };
             return;
         }
 
@@ -123,7 +133,7 @@ export class AdminApp extends LitElement
             ${view.kind === 'sign-in-required' ? html`
                 <main class="admin-main">
                     <p>Sign in to the app first, then reopen this page.</p>
-                    <a href=${view.signInUrl}>Go to sign-in</a>
+                    <a href=${this.frontendUrl || FALLBACK_SIGN_IN_URL}>Go to sign-in</a>
                 </main>
             ` : nothing}
             ${view.kind === 'forbidden' ? html`

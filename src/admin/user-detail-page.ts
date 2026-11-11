@@ -64,12 +64,15 @@ export class AdminUserDetailPage extends LitElement
         return this;
     }
 
-    override connectedCallback(): void
+    // The next user's page starts empty: the previous user's data and actions must not show, and
+    // none of it be acted on, while the next one loads.
+    override willUpdate(changed: Map<string, unknown>): void
     {
-        super.connectedCallback();
-        void this._load();
+        if (changed.has('userId')) this._user = null;
     }
 
+    // The only place a load starts from: the first render has `userId` among its changes, so a load
+    // in connectedCallback as well would ask for the same user twice.
     override updated(changed: Map<string, unknown>): void
     {
         if (changed.has('userId')) void this._load();
@@ -77,12 +80,15 @@ export class AdminUserDetailPage extends LitElement
 
     private async _load(): Promise<void>
     {
-        if (!this.userId) return;
+        const userId = this.userId;
+        if (!userId) return;
         this._loading = true;
         this._error = null;
         this._notFound = false;
 
-        const result = await adminApi.getJson<UserDetailResponse>(`/admin/api/users/${encodeURIComponent(this.userId)}`);
+        const result = await adminApi.getJson<UserDetailResponse>(`/admin/api/users/${encodeURIComponent(userId)}`);
+        // The page moved on to another user while this answer was on its way.
+        if (userId !== this.userId) return;
         this._loading = false;
 
         if (!result.ok)
@@ -98,7 +104,10 @@ export class AdminUserDetailPage extends LitElement
     private async _onLock(): Promise<void>
     {
         if (this._working) return;
-        const reason = window.prompt('Reason (optional, shown to admins only):') ?? undefined;
+        const reason = window.prompt('Reason (optional, shown to admins only):');
+        // Cancel is a refusal to lock, not an empty reason: only OK goes ahead.
+        if (reason === null) return;
+
         this._working = true;
         const result = await adminApi.postJson(`/admin/api/users/${encodeURIComponent(this.userId)}/lock`, { reason });
         this._working = false;
@@ -123,6 +132,8 @@ export class AdminUserDetailPage extends LitElement
     private async _onSignOutEverywhere(): Promise<void>
     {
         if (this._working) return;
+        if (!window.confirm(`Sign ${this._user?.email ?? 'this user'} out of every session? They will have to sign in again.`)) return;
+
         this._working = true;
         const result = await adminApi.postJson(
             `/admin/api/users/${encodeURIComponent(this.userId)}/sessions/sign-out-everywhere`);
@@ -135,6 +146,8 @@ export class AdminUserDetailPage extends LitElement
     private async _onRevokeSession(fingerprint: string): Promise<void>
     {
         if (this._working) return;
+        if (!window.confirm(`Revoke session ${fingerprint}? Whoever is using it will be signed out.`)) return;
+
         this._working = true;
         const result = await adminApi.deleteJson(
             `/admin/api/users/${encodeURIComponent(this.userId)}/sessions/${fingerprint}`);

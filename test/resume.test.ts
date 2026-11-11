@@ -74,6 +74,30 @@ function stubBrowser(get: () => Promise<unknown> = async () => ASSERTED): Return
     return credentialsGet;
 }
 
+// A backend with EnablePrf asks for the app's salt in the login options, and the authenticator
+// answers with the output for it.
+const PRF_SALT = new Uint8Array([1, 2, 3, 4]);
+const ASSERTED_WITH_PRF = {
+    ...ASSERTED,
+    getClientExtensionResults: () => ({ prf: { results: { first: bytes(7, 7, 7, 7) } } }),
+};
+
+function prfRoutes(...tokens: string[]): Record<string, Route>
+{
+    return {
+        ...passkeyRoutes(...tokens),
+        '/passkey/login/begin': () => jsonResponse({
+            challengeId: 'ch',
+            options: {
+                challenge: bytesToBase64Url(new Uint8Array([5])),
+                rpId: 'example.com',
+                allowCredentials: [],
+                extensions: { prf: { eval: { first: bytesToBase64Url(PRF_SALT) } } },
+            },
+        }),
+    };
+}
+
 function setVisibility(visibility: DocumentVisibilityState): void
 {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
@@ -171,6 +195,53 @@ describe('reauthOnResume', () =>
         expect(authManager.accessToken).toBeNull();
         // B's assertion never reached the backend, so there is no session for B either.
         expect(backend.mock.calls.map(call => call[0])).not.toContain(`${BASE}/passkey/login/complete`);
+    });
+
+    it("hands the unlocking passkey's PRF output to the passkey item's handler", async () =>
+    {
+        const onPrfOutput = vi.fn();
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        await signInWithPasskey();
+        stubBrowser(async () => ASSERTED_WITH_PRF);
+        stubBackend({ '/refresh': () => jsonResponse({}, 401), ...prfRoutes('at-2') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(onPrfOutput).toHaveBeenCalledOnce());
+        const [output, credentialId] = onPrfOutput.mock.calls[0] as [Uint8Array, string];
+        expect([...output]).toEqual([7, 7, 7, 7]);
+        expect(credentialId).toBe('AQID');
+        expect(authManager.accessToken).toBe('at-2');
+    });
+
+    it('hands over nothing when the backend did not ask for PRF', async () =>
+    {
+        const onPrfOutput = vi.fn();
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        await signInWithPasskey();
+        stubBrowser(async () => ASSERTED_WITH_PRF);
+        stubBackend({ '/refresh': () => jsonResponse({}, 401), ...passkeyRoutes('at-2') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(authManager.accessToken).toBe('at-2'));
+        expect(onPrfOutput).not.toHaveBeenCalled();
+    });
+
+    it('keeps the page signed in when the PRF handler throws', async () =>
+    {
+        const onPrfOutput = vi.fn(async () => { throw new Error('could not unseal the key'); });
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        await signInWithPasskey();
+        stubBrowser(async () => ASSERTED_WITH_PRF);
+        stubBackend({ '/refresh': () => jsonResponse({}, 401), ...prfRoutes('at-2') });
+
+        setVisibility('visible');
+
+        await vi.waitFor(() => expect(onPrfOutput).toHaveBeenCalledOnce());
+        await settle();
+        expect(authManager.isAuthenticated).toBe(true);
+        expect(window.location.pathname).toBe('/');
     });
 
     it('treats the mark an earlier version left as no passkey at all', async () =>

@@ -18,13 +18,28 @@ export function parseRoute(): AdminRoute
     const parts = rest.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
 
     if (parts[0] === 'users' && parts[1])
-        return { page: 'user', userId: decodeURIComponent(parts[1]) };
+        return { page: 'user', userId: decodeSegment(parts[1]) };
     if (parts[0] === 'users')
         return { page: 'users' };
     if (parts[0] === 'config')
         return { page: 'config' };
 
     return { page: 'dashboard' };
+}
+
+// An address can be typed or mangled by hand. A stray `%` is not a valid escape and makes
+// decodeURIComponent throw, which would leave the page blank. The segment then stays as it was, and
+// the user page answers "No such user." for it like for any other unknown id.
+function decodeSegment(segment: string): string
+{
+    try
+    {
+        return decodeURIComponent(segment);
+    }
+    catch
+    {
+        return segment;
+    }
 }
 
 /** The real address of a path below the area's root, for a link's href. */

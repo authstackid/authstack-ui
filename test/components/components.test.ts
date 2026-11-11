@@ -413,11 +413,11 @@ describe('passkeys', () =>
     it('asks for a code and moves to the code step', async () =>
     {
         const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
-        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-email')!, 'a@example.com');
+        await typeInto(el.querySelector<HTMLInputElement>('input[type="email"]')!, 'a@example.com');
         await elementUpdated(el);
 
         el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-        await waitUntil(() => el.querySelector('#authstack-passkey-code'));
+        await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
 
         expect(requests).to.include('/passkey/register/code');
         expect(el.querySelector('.authstack-passkey__sent')?.textContent).to.include('a@example.com');
@@ -427,12 +427,12 @@ describe('passkeys', () =>
     {
         stubBackend({ '/passkey/register/begin': { status: 400, body: { error: 'code_invalid', message: 'x' } } });
         const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
-        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-email')!, 'a@example.com');
+        await typeInto(el.querySelector<HTMLInputElement>('input[type="email"]')!, 'a@example.com');
         await elementUpdated(el);
         el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-        await waitUntil(() => el.querySelector('#authstack-passkey-code'));
+        await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
 
-        await typeInto(el.querySelector<HTMLInputElement>('#authstack-passkey-code')!, '000000');
+        await typeInto(el.querySelector<HTMLInputElement>('.authstack-passkey__input--code')!, '000000');
         await elementUpdated(el);
         el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
         await waitUntil(() => el.querySelector('.authstack-passkey__error'));

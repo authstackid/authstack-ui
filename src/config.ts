@@ -87,8 +87,16 @@ export function configure(config: AuthStackConfig): void
     };
     authManager.configure({ baseUrl: _config.baseUrl });
 
-    if (config.reauthOnResume) watchResume(showSignInScreen);
+    if (config.reauthOnResume) watchResume(showSignInScreen, unlockPrfHandler(config));
     else stopWatchingResume();
+}
+
+// The unlock is a passkey sign-in like the one on the page, so the handler the passkey item has for
+// that one gets this one's output too.
+function unlockPrfHandler(config: AuthStackConfig): PrfOutputHandler | undefined
+{
+    const passkey = config.signInItems?.find((item): item is PasskeyConfig => 'id' in item && item.id === 'passkey');
+    return passkey?.onPrfOutput;
 }
 
 export function getConfig(): ResolvedConfig | null
@@ -111,7 +119,24 @@ export function redirectIfSignedIn(): void
     // isAuthenticated, not user: in cookie mode the page holds no access token to read a user from,
     // and only the state knows the session is there.
     if (!config || !authManager.isAuthenticated) return;
-    navigate(config.redirects.signedIn, config.mode);
+    // Replaced, not added: the sign-in page is only passed through, and Back to it would bounce forward again.
+    navigate(config.redirects.signedIn, config.mode, { replace: true });
+}
+
+/**
+ * For a page the browser brought back from its back/forward cache, which has the state it was frozen
+ * with: another tab may have signed the person in since, and nothing else asks. Refreshes the session,
+ * then sends a signed-in person on. No session, or none the backend could answer for, leaves the
+ * person where they are.
+ */
+export async function redirectIfSignedInAfterRestore(): Promise<void>
+{
+    try
+    {
+        await authManager.refreshTokens();
+    }
+    catch { /* nobody is signed in, or the backend can't say: this page stays */ }
+    redirectIfSignedIn();
 }
 
 export async function signOut(): Promise<void>

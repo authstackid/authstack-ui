@@ -204,6 +204,56 @@ describe('registerPasskey', () =>
         expect(manager.accessToken).toBe('existing');
     });
 
+    it('for the signed-in user, renews an expired access token and replays the begin', async () =>
+    {
+        const noContent = { ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response;
+        fetchMock.mockReset()
+            .mockResolvedValueOnce(jsonResponse({ error: 'sign_in_required', message: 'Sign in first.' }, 401))
+            .mockResolvedValueOnce(jsonResponse({ accessToken: 'renewed' }))
+            .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-1', options: CREATION_OPTIONS }))
+            .mockResolvedValueOnce(noContent);
+        stubBrowser({});
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'expired' });
+
+        const result = await manager.registerPasskey();
+
+        expect(result).toBe('added');
+        expect(fetchMock.mock.calls.map(c => c[0])).toEqual([
+            `${BASE}/passkey/register/begin`,
+            `${BASE}/refresh`,
+            `${BASE}/passkey/register/begin`,
+            `${BASE}/passkey/register/complete`,
+        ]);
+        const bearer = (call: number) => new Headers((fetchMock.mock.calls[call][1] as RequestInit).headers).get('Authorization');
+        expect([bearer(0), bearer(2), bearer(3)]).toEqual(['Bearer expired', 'Bearer renewed', 'Bearer renewed']);
+    });
+
+    it('for the signed-in user, still says to sign in when the session cannot be renewed', async () =>
+    {
+        fetchMock.mockReset()
+            .mockResolvedValueOnce(jsonResponse({ error: 'sign_in_required', message: 'Sign in first.' }, 401))
+            .mockResolvedValueOnce(jsonResponse({}, 401));
+        stubBrowser({});
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'expired' });
+
+        const error = await manager.registerPasskey().catch(e => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error.code).toBe('sign_in_required');
+    });
+
+    it('with an email code, does not try to renew a session', async () =>
+    {
+        fetchMock.mockReset().mockResolvedValueOnce(jsonResponse({ error: 'sign_in_required', message: 'Sign in first.' }, 401));
+        stubBrowser({});
+
+        await makeManager().registerPasskey({ email: 'a@example.com', code: '123456' }).catch(() => undefined);
+
+        expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
     it('reports a dismissed prompt as cancelled and re-opens it for the same code without a new begin', async () =>
     {
         let attempts = 0;

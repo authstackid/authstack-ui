@@ -322,12 +322,12 @@ describe('passkey autofill', function ()
             const el = await mount();
             await aTimeout(400);
 
-            const emailInput = el.querySelector<HTMLInputElement>('#authstack-passkey-email')!;
+            const emailInput = el.querySelector<HTMLInputElement>('input[type="email"]')!;
             emailInput.value = 'a@example.com';
             emailInput.dispatchEvent(new InputEvent('input'));
             await el.updateComplete;
             el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-            await waitUntil(() => el.querySelector('#authstack-passkey-code'), 'the code step did not open', { timeout: 5000 });
+            await waitUntil(() => el.querySelector('.authstack-passkey__input--code'), 'the code step did not open', { timeout: 5000 });
             const back = [...el.querySelectorAll<HTMLButtonElement>('.authstack-passkey__link')]
                 .find(button => button.textContent?.includes('Use a different email'))!;
             back.click();
@@ -403,12 +403,12 @@ describe('passkey autofill', function ()
             PublicKeyCredential.isConditionalMediationAvailable = () => answered.promise;
 
             const el = await mount();
-            const emailInput = el.querySelector<HTMLInputElement>('#authstack-passkey-email')!;
+            const emailInput = el.querySelector<HTMLInputElement>('input[type="email"]')!;
             emailInput.value = 'a@example.com';
             emailInput.dispatchEvent(new InputEvent('input'));
             await el.updateComplete;
             el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-            await waitUntil(() => el.querySelector('#authstack-passkey-code'));
+            await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
             answered.resolve(true);
             await aTimeout(50);
 
