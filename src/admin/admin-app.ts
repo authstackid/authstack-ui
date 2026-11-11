@@ -18,9 +18,16 @@ interface SelfResponse
 
 type ViewState =
     | { kind: 'loading' }
-    | { kind: 'sign-in-required'; signInUrl: string }
+    | { kind: 'sign-in-required' }
     | { kind: 'forbidden' }
     | { kind: 'allowed' };
+
+// Where "Go to sign-in" leads. The plan has it go to the app's FrontendUrl, but that setting is behind
+// the admin check (it is in /admin/api/config) and the page template does not carry it, so a page with
+// no session cannot know it. The origin's root is the app when the app and the backend share an origin,
+// and is where the library's own `signedOut` default puts the sign-in. The API prefix, which this link
+// used to point at, is not a page. Pass FrontendUrl through the page template to do better.
+const SIGN_IN_URL = '/';
 
 // The mark is inlined rather than loaded by URL, so it renders under this page's own
 // `default-src 'self'` CSP with no img-src exception — the same reasoning authstack-sign-in.ts's
@@ -96,7 +103,7 @@ export class AdminApp extends LitElement
     {
         if (!await adminApi.refresh())
         {
-            this._view = { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+            this._view = { kind: 'sign-in-required' };
             return;
         }
 
@@ -105,7 +112,7 @@ export class AdminApp extends LitElement
         {
             this._view = result.status === 403
                 ? { kind: 'forbidden' }
-                : { kind: 'sign-in-required', signInUrl: adminApi.apiBase || '/' };
+                : { kind: 'sign-in-required' };
             return;
         }
 
@@ -123,7 +130,7 @@ export class AdminApp extends LitElement
             ${view.kind === 'sign-in-required' ? html`
                 <main class="admin-main">
                     <p>Sign in to the app first, then reopen this page.</p>
-                    <a href=${view.signInUrl}>Go to sign-in</a>
+                    <a href=${SIGN_IN_URL}>Go to sign-in</a>
                 </main>
             ` : nothing}
             ${view.kind === 'forbidden' ? html`
