@@ -98,7 +98,10 @@ export class AdminUserDetailPage extends LitElement
     private async _onLock(): Promise<void>
     {
         if (this._working) return;
-        const reason = window.prompt('Reason (optional, shown to admins only):') ?? undefined;
+        const reason = window.prompt('Reason (optional, shown to admins only):');
+        // Cancel is a refusal to lock, not an empty reason: only OK goes ahead.
+        if (reason === null) return;
+
         this._working = true;
         const result = await adminApi.postJson(`/admin/api/users/${encodeURIComponent(this.userId)}/lock`, { reason });
         this._working = false;
@@ -123,6 +126,8 @@ export class AdminUserDetailPage extends LitElement
     private async _onSignOutEverywhere(): Promise<void>
     {
         if (this._working) return;
+        if (!window.confirm(`Sign ${this._user?.email ?? 'this user'} out of every session? They will have to sign in again.`)) return;
+
         this._working = true;
         const result = await adminApi.postJson(
             `/admin/api/users/${encodeURIComponent(this.userId)}/sessions/sign-out-everywhere`);
@@ -135,6 +140,8 @@ export class AdminUserDetailPage extends LitElement
     private async _onRevokeSession(fingerprint: string): Promise<void>
     {
         if (this._working) return;
+        if (!window.confirm(`Revoke session ${fingerprint}? Whoever is using it will be signed out.`)) return;
+
         this._working = true;
         const result = await adminApi.deleteJson(
             `/admin/api/users/${encodeURIComponent(this.userId)}/sessions/${fingerprint}`);
