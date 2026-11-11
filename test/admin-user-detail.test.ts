@@ -180,3 +180,58 @@ describe('the revoke button', () =>
         expect(del).toHaveBeenCalledWith('/admin/api/users/u1/sessions/fp-1');
     });
 });
+
+describe('loading a user', () =>
+{
+    it('asks for the user once', async () =>
+    {
+        const get = stubUsers({ u1: userDetail('u1') });
+
+        await mount('u1');
+
+        expect(get).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows no user, and none of their actions, while the next one loads', async () =>
+    {
+        const next = deferred<unknown>();
+        vi.spyOn(adminApi, 'getJson').mockImplementation((async (path: string) =>
+            path.endsWith('/u1') ? { ok: true, data: userDetail('u1') } : next.promise) as never);
+        const el = await mount('u1');
+        expect(heading(el)).toBe('User u1');
+
+        el.userId = 'u2';
+        await settle(el);
+
+        expect(heading(el)).toBeUndefined();
+        expect(el.querySelector('button.admin-btn')).toBeNull();
+
+        next.resolve({ ok: true, data: userDetail('u2') });
+        await settle(el);
+        expect(heading(el)).toBe('User u2');
+    });
+
+    it('ignores a slow answer for the user it has moved on from', async () =>
+    {
+        const first = deferred<unknown>();
+        vi.spyOn(adminApi, 'getJson').mockImplementation((async (path: string) =>
+            path.endsWith('/u1') ? first.promise : { ok: true, data: userDetail('u2') }) as never);
+        const el = await mount('u1');
+
+        el.userId = 'u2';
+        await settle(el);
+        first.resolve({ ok: true, data: userDetail('u1') });
+        await settle(el);
+
+        expect(heading(el)).toBe('User u2');
+    });
+
+    it('says there is no such user for an id the backend does not know', async () =>
+    {
+        stubUsers({});
+
+        const el = await mount('nobody');
+
+        expect(el.textContent).toContain('No such user.');
+    });
+});
