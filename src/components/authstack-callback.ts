@@ -3,7 +3,9 @@ import { customElement, state } from 'lit/decorators.js';
 import { authManager, MagicLinkError } from '../auth-manager.js';
 import { getConfig, type ProviderConfig } from '../config.js';
 import type { ErrorCode } from '../contract.js';
+import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { navigate } from '../navigate.js';
+import { signedInDestination } from '../redirect.js';
 import { takeUrlParam, withFragmentParam } from '../url-param.js';
 
 // The neutral wording: a broken flow worth retrying, and any code this version doesn't know.
@@ -114,8 +116,9 @@ export class AuthStackCallback extends LitElement
         // The nonce, or the token of a magic link, is a secret the backend put in the URL fragment,
         // which no server receives. It is taken out of the address bar as early as possible, so it
         // is not in the history entry, a bookmark or a shared link, and a refresh doesn't offer it
-        // again. It is one-time either way: the server spends it on the first request that
-        // carries it.
+        // again. A nonce or token that signs in is spent by the first request that carries it. The
+        // state of a registration is not: it stays valid until the person confirms, and only the
+        // browser that signed in can use it (the backend's registration cookie).
         const token = takeUrlParam('token');
         const nonce = takeUrlParam('nonce');
 
@@ -157,7 +160,7 @@ export class AuthStackCallback extends LitElement
     {
         await authManager.verifyMagicLink(token);
         this._status = 'success';
-        navigate(config.redirects.signedIn, config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode);
     }
 
     /** An OAuth redirect: the nonce is redeemed for a session, or for a new person to register. */
@@ -169,15 +172,16 @@ export class AuthStackCallback extends LitElement
         {
             // The server only returns email+name once — hand them to the register page via
             // sessionStorage so it doesn't need to call /exchange again (which would find
-            // no email and throw). The register component consumes and deletes this entry.
-            sessionStorage.setItem(`authstack_reg:${nonce}`, JSON.stringify(result.info));
-            // The state stays valid until the person confirms, so it goes in the fragment too.
+            // no email and throw). The register component consumes and deletes this entry. Only
+            // the address and name are kept: the state is a credential for finishing the
+            // registration, and it goes only in the fragment of the next URL.
+            sessionStorage.setItem(REGISTRATION_INFO_KEY, JSON.stringify(result.info));
             navigate(withFragmentParam(config.redirects.register, 'state', nonce, config.mode), config.mode);
             return;
         }
 
         this._status = 'success';
-        navigate(config.redirects.signedIn, config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode);
     }
 
     private handleProviderClick(e: Event): void

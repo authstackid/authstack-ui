@@ -8,7 +8,8 @@ let _checking = false;
 /**
  * Checks the session each time the page comes back to the foreground. A live session is renewed
  * and nothing shows. An expired one is answered with the passkey prompt when the last sign-in in
- * this browser was by passkey, and with `onSignInRequired` otherwise, or when the prompt fails.
+ * this browser was by passkey, limited to that passkey, and with `onSignInRequired` otherwise, or
+ * when the prompt fails.
  * Replaces a watch already running, so configure() can call it again.
  */
 export function watchResume(onSignInRequired: () => void): void
@@ -53,11 +54,14 @@ async function checkSession(onSignInRequired: () => void): Promise<void>
 
 async function unlock(onSignInRequired: () => void): Promise<void>
 {
-    if (authManager.lastSignInWasPasskey)
+    // Only the passkey this page was signed in with: on a shared device another person's passkey would
+    // otherwise unlock a page that is still showing the first person's data, signed in as the second.
+    const credentialId = authManager.lastPasskeyCredentialId;
+    if (credentialId)
     {
         try
         {
-            await authManager.signInWithPasskey();
+            await authManager.signInWithPasskey({ credentialId });
             return;
         }
         catch

@@ -5,6 +5,7 @@ import { autofillRestartDelay, autofillRestartsAfter } from '../autofill-policy.
 import { getConfig, type PasskeyConfig } from '../config.js';
 import { navigate } from '../navigate.js';
 import type { PrfOutputHandler } from '../prf.js';
+import { signedInDestination } from '../redirect.js';
 import { conditionalMediationSupported } from '../webauthn.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
 
@@ -191,7 +192,7 @@ export class AuthStackPasskeySignIn extends LitElement
     {
         const config = getConfig();
         if (!config || this.noRedirect) return;
-        navigate(config.redirects.signedIn, config.mode);
+        navigate(signedInDestination(config.redirects.signedIn), config.mode);
     }
 
     override render()

@@ -23,6 +23,7 @@ const PASSKEY_COPY: Record<string, string> = {
     security:              'Passkeys are not available on this address.',
     request_pending:       'Another passkey prompt is already open. Close it, then try again.',
     prf_unavailable:       'This passkey cannot unlock here on this device.',
+    wrong_passkey:         'That is not the passkey this page was signed in with. Use the same one, or sign in again.',
 };
 
 const UNKNOWN_FAILURE = 'Something went wrong. Please try again.';

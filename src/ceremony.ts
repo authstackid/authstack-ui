@@ -6,7 +6,8 @@
  * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
  * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
  * for the account, `not_supported` and `security` when the browser or the page's address can't
- * use passkeys, `request_pending` when another passkey prompt on the page is still open.
+ * use passkeys, `request_pending` when another passkey prompt on the page is still open,
+ * `wrong_passkey` when a sign-in limited to one passkey (`credentialId`) was answered by another.
  */
 export class PasskeyError extends Error
 {

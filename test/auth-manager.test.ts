@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { AuthManager, MagicLinkError } from '../src/auth-manager.js';
 
 function makeManager(apiBase = 'https://api.example.com/api/v1/auth')
@@ -557,5 +557,84 @@ describe('resolveLicenseStatus', () =>
 
         await expect(manager.resolveLicenseStatus()).resolves.toBeUndefined();
         await expect(manager.resolveLicenseStatus()).resolves.toBe('expired');
+    });
+});
+
+// ── takeRedirectUrl ───────────────────────────────────────────────────────────
+
+describe('takeRedirectUrl', () =>
+{
+    function stubAnswer(body: unknown): void
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => body }));
+    }
+
+    afterEach(() =>
+    {
+        vi.unstubAllGlobals();
+    });
+
+    it('hands over the destination a redeemed nonce came with, once', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ status: 'ok', accessToken: 'at', redirectUrl: '/welcome' });
+
+        await manager.exchangeNonce('n');
+
+        expect(manager.takeRedirectUrl()).toBe('/welcome');
+        expect(manager.takeRedirectUrl()).toBeUndefined();
+    });
+
+    it('hands over the destination of a magic link sign-in', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ status: 'ok', accessToken: 'at', redirectUrl: '/from-link' });
+
+        await manager.verifyMagicLink('t');
+
+        expect(manager.takeRedirectUrl()).toBe('/from-link');
+    });
+
+    it('hands over the destination of a registration', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ accessToken: 'at', redirectUrl: '/onboarding' });
+
+        await manager.register('state', 'Ada');
+
+        expect(manager.takeRedirectUrl()).toBe('/onboarding');
+    });
+
+    it('has none when the backend sent none, or an empty one', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ status: 'ok', accessToken: 'at', redirectUrl: '' });
+
+        await manager.exchangeNonce('n');
+
+        expect(manager.takeRedirectUrl()).toBeUndefined();
+    });
+
+    it('does not keep the destination across a refresh, which has none of its own', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ status: 'ok', accessToken: 'at', redirectUrl: '/welcome' });
+        await manager.exchangeNonce('n');
+        stubAnswer({ accessToken: 'at-2' });
+
+        await manager.refreshTokens();
+
+        expect(manager.takeRedirectUrl()).toBeUndefined();
+    });
+
+    it('is cleared with the rest of the state', async () =>
+    {
+        const manager = makeManager();
+        stubAnswer({ status: 'ok', accessToken: 'at', redirectUrl: '/welcome' });
+        await manager.exchangeNonce('n');
+
+        manager.clearAuth();
+
+        expect(manager.takeRedirectUrl()).toBeUndefined();
     });
 });
