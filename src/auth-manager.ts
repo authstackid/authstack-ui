@@ -674,12 +674,14 @@ export class AuthManager extends EventTarget
     private async _postPasskey(path: string, body?: unknown, options: { authenticated?: boolean } = {}): Promise<unknown>
     {
         const headers = new Headers({ 'Content-Type': 'application/json' });
-        // Adding a passkey to the signed-in account: the backend reads the user from the access
-        // token, or from its cookie in cookie mode, which credentials: 'include' sends.
-        if (options.authenticated && this._state.accessToken)
-            headers.set('Authorization', `Bearer ${this._state.accessToken}`);
 
-        const res = await fetch(`${this._baseUrl}${path}`, {
+        // Adding a passkey to the signed-in account: the backend reads the user from the access
+        // token, or from its cookie in cookie mode, which credentials: 'include' sends. Through the
+        // authenticated fetch, so an access token that expired while the page sat open, or during the
+        // prompt, is renewed and the request replayed rather than read as "Sign in first." A sign-in
+        // or sign-up has no session to renew and uses a plain fetch.
+        const send = options.authenticated ? createAuthenticatedFetch(this) : fetch;
+        const res = await send(`${this._baseUrl}${path}`, {
             method:      'POST',
             headers,
             credentials: 'include',
