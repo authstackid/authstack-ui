@@ -10,6 +10,7 @@ class AdminApi
     private _root = '';
     private _apiBase = '';
     private _token: string | null = null;
+    private _refreshing: Promise<boolean> | undefined = undefined;
 
     /** The area's root comes from the page's <base href>, which the server fills in with
      *  /{prefix}/admin/ — not from searching the address for "/admin", which a prefix could itself
@@ -33,8 +34,18 @@ class AdminApi
     }
 
     /** POSTs {apiBase}/refresh — scoped to {prefix}/, so the app's own refresh cookie reaches it —
-     *  and stores the returned access token in memory. */
-    async refresh(): Promise<boolean>
+     *  and stores the returned access token in memory. One at a time: a page that loads several
+     *  widgets gets several 401s together, and they share the one refresh in flight. Each used to
+     *  make its own, and it was only the backend's grace window that let that work. */
+    refresh(): Promise<boolean>
+    {
+        // Cleared in finally (which runs after this assignment), so a refresh that has settled is
+        // never handed to a later caller.
+        this._refreshing ??= this._refresh().finally(() => { this._refreshing = undefined; });
+        return this._refreshing;
+    }
+
+    private async _refresh(): Promise<boolean>
     {
         try
         {
