@@ -50,7 +50,7 @@ describe('autofillRestartDelay', () =>
         expect(third).toBeGreaterThan(second!);
     });
 
-    it('stops restarting after the third failure in a row', () =>
+    it('allows a restart after the third failure in a row, and none after the fourth', () =>
     {
         expect(autofillRestartDelay(3)).toBeDefined();
         expect(autofillRestartDelay(4)).toBeUndefined();

@@ -231,6 +231,84 @@ describe('passkey autofill', function ()
         });
     });
 
+    describe('when the backend refuses every passkey the person picks', () =>
+    {
+        const RESTARTS = AUTOFILL_RESTART_DELAYS_MS.length;
+        let requestedDelays: number[];
+        let realSetTimeout: typeof window.setTimeout;
+
+        // The restarts are waited out in a test: a wait of one of the policy's delays runs at once,
+        // and is recorded. Other timers, such as the ones in this file, are left alone, so the tests
+        // below wait in times that aren't one of the delays, and give `waitUntil` its own timeout.
+        beforeEach(() =>
+        {
+            requestedDelays = [];
+            realSetTimeout = window.setTimeout;
+            window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+            {
+                if (timeout === undefined || !AUTOFILL_RESTART_DELAYS_MS.includes(timeout))
+                    return realSetTimeout(handler, timeout, ...args);
+
+                requestedDelays.push(timeout);
+                return realSetTimeout(handler, 0, ...args);
+            }) as typeof window.setTimeout;
+
+            stubBackend({ complete: async () => answer(400, { error: 'challenge_invalid', message: 'Expired.' }) });
+            stubBrowser(() => Promise.resolve(pickedPasskey()));
+        });
+
+        afterEach(() =>
+        {
+            window.setTimeout = realSetTimeout;
+        });
+
+        it('waits longer before each restart, and stops after the third restart in a row', async () =>
+        {
+            await mount();
+            await aTimeout(400);
+
+            expect(requestedDelays).to.deep.equal([...AUTOFILL_RESTART_DELAYS_MS]);
+            expect(beginCalls).to.equal(RESTARTS + 1);
+
+            await aTimeout(400);
+
+            expect(beginCalls).to.equal(RESTARTS + 1);
+        });
+
+        it('counts afresh when the person uses the button', async () =>
+        {
+            const el = await mount();
+            await aTimeout(400);
+
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await aTimeout(400);
+
+            expect(requestedDelays).to.deep.equal([...AUTOFILL_RESTART_DELAYS_MS, ...AUTOFILL_RESTART_DELAYS_MS]);
+            // The first run, the button's own request, then a start and its restarts.
+            expect(beginCalls).to.equal(RESTARTS + 1 + 1 + RESTARTS + 1);
+        });
+
+        it('counts afresh when the email step comes back', async () =>
+        {
+            const el = await mount();
+            await aTimeout(400);
+
+            const emailInput = el.querySelector<HTMLInputElement>('#authstack-passkey-email')!;
+            emailInput.value = 'a@example.com';
+            emailInput.dispatchEvent(new InputEvent('input'));
+            await el.updateComplete;
+            el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
+            await waitUntil(() => el.querySelector('#authstack-passkey-code'), 'the code step did not open', { timeout: 5000 });
+            const back = [...el.querySelectorAll<HTMLButtonElement>('.authstack-passkey__link')]
+                .find(button => button.textContent?.includes('Use a different email'))!;
+            back.click();
+            await aTimeout(400);
+
+            expect(requestedDelays).to.deep.equal([...AUTOFILL_RESTART_DELAYS_MS, ...AUTOFILL_RESTART_DELAYS_MS]);
+            expect(beginCalls).to.equal((RESTARTS + 1) * 2);
+        });
+    });
+
     describe('when the browser says a request is already pending', () =>
     {
         it('says so in its own words and makes no new request', async () =>
