@@ -115,6 +115,13 @@ const LICENSE_HEADER = 'X-AuthStack';
 // device cannot unlock the page. It only picks the prompt: it never grants access.
 const PASSKEY_SIGN_IN_KEY = 'authstack_passkey_sign_in';
 
+// What an answer that is 2xx and still no sign-in reads as. The first is a body that is not AuthStack's
+// JSON, such as a dev server's HTML page for an unknown route, which almost always means `baseUrl`
+// does not point at AuthStack. The second is AuthStack's JSON without the access token, or with a status
+// other than a completed one.
+const UNREADABLE_ANSWER = 'The server sent an answer this page could not read. Check that baseUrl points at AuthStack.';
+const INCOMPLETE_SIGN_IN = 'The server did not complete the sign-in.';
+
 // How long logout() waits for a refresh already in flight before it aborts it, so a request that
 // hangs cannot keep a person from signing out.
 const LOGOUT_REFRESH_WAIT_MS = 5000;
@@ -250,31 +257,41 @@ export class AuthManager extends EventTarget
      * info. Calls POST {baseUrl}/exchange with { state: <nonce> }: a nonce in a query string would be
      * in every request log.
      * Returns { status: 'ok' } on successful sign-in, or { status: 'registration_required', ... }
-     * when the user has not yet registered. Throws on network/server failure.
+     * when the user has not yet registered. Throws on network/server failure, and on an answer that is
+     * not a completed sign-in (not JSON, no access token, another status): `status` is `error` then,
+     * never left at `pending`.
      */
     async exchangeNonce(nonce: string): Promise<ExchangeResult>
     {
         this._update({ ...this._state, status: 'pending', error: null });
 
-        const res = await this._postExchange(nonce);
-
-        if (!res.ok)
+        try
         {
-            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-            const message = body.message ?? `Exchange failed (${res.status})`;
-            this._update({ ...this._state, status: 'error', error: message });
-            throw new Error(message);
+            const res = await this._postExchange(nonce);
+
+            if (!res.ok)
+            {
+                const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
+                throw new Error(body.message ?? `Exchange failed (${res.status})`);
+            }
+
+            const data = await this._readAnswer<ExchangeResponse>(res);
+
+            if (data.status === 'registration_required')
+            {
+                this._update({ ...this._state, status: 'idle', error: null });
+                return { status: 'registration_required', info: { email: data.email!, name: data.name }, state: nonce };
+            }
+
+            AuthManager._requireCompleted(data);
+            this._deliver(data);
+        }
+        catch (err)
+        {
+            this._failSignIn(err);
+            throw err;
         }
 
-        const data = await res.json() as ExchangeResponse;
-
-        if (data.status === 'registration_required')
-        {
-            this._update({ ...this._state, status: 'idle', error: null });
-            return { status: 'registration_required', info: { email: data.email!, name: data.name }, state: nonce };
-        }
-
-        this._deliver(data);
         AuthManager._rememberPasskeySignIn(null);
         return { status: 'ok' };
     }
@@ -289,23 +306,32 @@ export class AuthManager extends EventTarget
     {
         this._update({ ...this._state, status: 'pending', error: null });
 
-        const res = await fetch(`${this._baseUrl}/magic-link/verify`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ token }),
-        });
-        this._recordLicense(res);
-
-        if (!res.ok)
+        try
         {
-            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-            const message = body.message ?? `Sign-in failed (${res.status})`;
-            this._update({ ...this._state, status: 'error', error: message });
-            throw new MagicLinkError(body.error, message);
+            const res = await fetch(`${this._baseUrl}/magic-link/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ token }),
+            });
+
+            if (!res.ok)
+            {
+                this._recordLicense(res);
+                const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
+                throw new MagicLinkError(body.error, body.message ?? `Sign-in failed (${res.status})`);
+            }
+
+            const data = await this._readAnswer<TokenResponse>(res);
+            AuthManager._requireCompleted(data);
+            this._deliver(data);
+        }
+        catch (err)
+        {
+            this._failSignIn(err);
+            throw err;
         }
 
-        this._deliver(await res.json() as TokenResponse);
         AuthManager._rememberPasskeySignIn(null);
     }
 
@@ -324,7 +350,7 @@ export class AuthManager extends EventTarget
             throw new Error(body.message ?? `Exchange failed (${res.status})`);
         }
 
-        const data = await res.json() as ExchangeResponse;
+        const data = await this._readAnswer<ExchangeResponse>(res);
         if (data.status !== 'registration_required')
             throw new Error('Registration state not found or expired.');
         // email is absent when the page was refreshed — the server only reveals it once.
@@ -343,7 +369,9 @@ export class AuthManager extends EventTarget
             credentials: 'include',
             body: JSON.stringify({ state: nonce }),
         });
-        this._recordLicense(res);
+        // A 2xx is recorded once its body has read (_readAnswer). An error answer has no body worth
+        // reading for this, and the license header on it is all it can say.
+        if (!res.ok) this._recordLicense(res);
         return res;
     }
 
@@ -359,21 +387,66 @@ export class AuthManager extends EventTarget
             credentials: 'include',
             body: JSON.stringify({ state, name }),
         });
-        this._recordLicense(res);
 
         if (!res.ok)
         {
+            this._recordLicense(res);
             const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             throw new Error(body.message ?? `Registration failed (${res.status})`);
         }
 
-        this._deliver(await res.json() as TokenResponse);
+        const data = await this._readAnswer<TokenResponse>(res);
+        AuthManager._requireCompleted(data);
+        this._deliver(data);
         AuthManager._rememberPasskeySignIn(null);
     }
 
     /**
+     * The JSON body of a 2xx answer, or an Error when it is not an object. The license is recorded
+     * only once the body has read: a 2xx that is not JSON, such as a dev server's HTML page, did not
+     * come from AuthStack, and the license header missing from it says nothing about the license.
+     */
+    private async _readAnswer<T extends object>(res: Response): Promise<T>
+    {
+        let data: unknown;
+        try
+        {
+            data = await res.json();
+        }
+        catch
+        {
+            throw new Error(UNREADABLE_ANSWER);
+        }
+        if (typeof data !== 'object' || data === null) throw new Error(UNREADABLE_ANSWER);
+
+        this._recordLicense(res);
+        return data as T;
+    }
+
+    // A sign-in or a refresh is complete when the answer holds the access token or says it is in the
+    // cookie, and its status, when it has one, is `ok`. A `pending` or `failed` in a 200 is not a session.
+    private static _requireCompleted(data: object): void
+    {
+        const { status, accessToken, accessTokenInCookie } = data as { status?: unknown; accessToken?: unknown; accessTokenInCookie?: unknown };
+        const delivered = accessTokenInCookie === true || (typeof accessToken === 'string' && accessToken !== '');
+        if (!delivered || (status !== undefined && status !== 'ok')) throw new Error(INCOMPLETE_SIGN_IN);
+    }
+
+    // A sign-in that failed on the way, for a reason of this page's own (no network, an unreadable
+    // answer) as well as a refusal: it ends in `error`, never stays at `pending`.
+    private _failSignIn(err: unknown): void
+    {
+        this._update({ ...this._state, status: 'error', error: err instanceof Error ? err.message : String(err) });
+    }
+
+    /**
      * Rotates the session. Calls POST {baseUrl}/refresh — the HttpOnly session cookie
-     * is sent automatically by the browser. Throws on failure.
+     * is sent automatically by the browser.
+     *
+     * Throws a RefreshError when the backend refuses, and `status` is `error` with the token cleared
+     * then. Throws the browser's own error when the backend can't be reached, and an Error when its
+     * answer isn't a session (not JSON, no access token): neither says the session is gone, so the
+     * state stays as it was.
      *
      * One refresh runs at a time: a call made while another is in flight gets that one's result
      * instead of a request of its own, so four requests that all get a 401 cost one refresh, not
@@ -408,15 +481,17 @@ export class AuthManager extends EventTarget
 
     private async _doRefresh(generation: number, signal: AbortSignal): Promise<void>
     {
+        // A request that never reaches the backend rejects here, and the state stays as it was: nothing
+        // said the session is gone, and an offline phone must not lose it.
         const res = await fetch(`${this._baseUrl}/refresh`, {
             method: 'POST',
             credentials: 'include',
             signal,
         });
-        this._recordLicense(res);
 
         if (!res.ok)
         {
+            this._recordLicense(res);
             const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             // The answer is about a session the state has left behind: not an error of the one it is in now.
             if (generation !== this._generation) return;
@@ -426,9 +501,12 @@ export class AuthManager extends EventTarget
             throw new RefreshError(res.status, message);
         }
 
-        const data = await res.json() as RefreshResponse;
+        // An answer that is not AuthStack's, or has no token, throws and leaves the state as it was, for
+        // the same reason.
+        const data = await this._readAnswer<RefreshResponse>(res);
         if (generation !== this._generation) return;
 
+        AuthManager._requireCompleted(data);
         this._deliver(data);
     }
 
