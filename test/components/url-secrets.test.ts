@@ -38,6 +38,21 @@ function configureApp(mode: 'spa' | 'hash' = 'spa'): void
     authManager.clearAuth();
 }
 
+/** Everything in the page's storage, keys and values, for asserting that a secret is nowhere in it. */
+function storedText(): string
+{
+    const entries: string[] = [];
+    for (const store of [sessionStorage, localStorage])
+    {
+        for (let i = 0; i < store.length; i++)
+        {
+            const key = store.key(i)!;
+            entries.push(key, store.getItem(key) ?? '');
+        }
+    }
+    return entries.join('\n');
+}
+
 describe('a secret in the URL fragment', () =>
 {
     const realFetch = window.fetch;
@@ -143,8 +158,8 @@ describe('a secret in the URL fragment', () =>
 
             await fixture(html`<authstack-register no-redirect></authstack-register>`);
 
-            expect(sessionStorage.getItem('authstack_reg_nonce')).to.equal('pending-secret');
             expect(window.location.hash).to.equal('#/register');
+            expect(storedText()).to.not.include('pending-secret');
         });
 
         it('shows the failure screen for a link the backend refused', async () =>
@@ -165,13 +180,13 @@ describe('a secret in the URL fragment', () =>
     {
         it('reads the pending state from the fragment and takes it out of the URL', async () =>
         {
-            sessionStorage.setItem('authstack_reg:pending-secret', JSON.stringify({ email: 'new@example.com', name: 'New' }));
+            sessionStorage.setItem('authstack_reg_info', JSON.stringify({ email: 'new@example.com', name: 'New' }));
             setFragment('state=pending-secret');
 
             await fixture(html`<authstack-register no-redirect></authstack-register>`);
 
             expect(window.location.hash).to.equal('');
-            expect(sessionStorage.getItem('authstack_reg_nonce')).to.equal('pending-secret');
+            expect(storedText()).to.not.include('pending-secret');
         });
     });
 });

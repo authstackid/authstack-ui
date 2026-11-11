@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
 import { getConfig, redirectIfSignedIn } from '../config.js';
 import { navigate } from '../navigate.js';
+import { signedInDestination } from '../redirect.js';
+import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { takeUrlParam } from '../url-param.js';
 
 @customElement('authstack-register')
@@ -31,6 +33,9 @@ export class AuthStackRegister extends LitElement
         if (!this.noRedirect) redirectIfSignedIn();
         window.addEventListener('pageshow', this._onPageShow);
 
+        // Reattached to the page: the state is held already, and the URL no longer has it.
+        if (this._state) return;
+
         const config = getConfig();
         if (!config)
         {
@@ -40,13 +45,10 @@ export class AuthStackRegister extends LitElement
         }
 
         // The pending registration's state, from the fragment the callback sent here with, and out of
-        // the address bar at once. It stays valid until the person confirms.
-        const urlNonce = takeUrlParam('state');
-
-        // On a page refresh the URL nonce is gone (stripped above on first load).
-        // Fall back to the nonce saved in sessionStorage so the form survives a refresh.
-        const nonce = urlNonce ?? sessionStorage.getItem('authstack_reg_nonce');
-
+        // the address bar at once. It is a credential for finishing the registration, so it is held in
+        // memory only: not in the URL history and not in storage. A refresh of this page loses it, and
+        // the person signs in again.
+        const nonce = takeUrlParam('state');
         if (!nonce)
         {
             navigate(config.redirects.signedOut ?? '/', config.mode);
@@ -55,14 +57,11 @@ export class AuthStackRegister extends LitElement
 
         this._state = nonce;
 
-        // Persist the nonce so a page refresh can recover it.
-        if (urlNonce) sessionStorage.setItem('authstack_reg_nonce', nonce);
-
-        // authstack-callback stores email+name here before navigating — the server only
-        // returns them on the first /exchange call, so we consume the cache instead of
-        // making a second call that would come back with no email.
-        const cached = sessionStorage.getItem(`authstack_reg:${nonce}`);
-        sessionStorage.removeItem(`authstack_reg:${nonce}`);
+        // authstack-callback leaves email+name here before navigating — the server only returns
+        // them on the first /exchange call, so we consume the entry instead of making a second call
+        // that would come back with no email. Read once.
+        const cached = sessionStorage.getItem(REGISTRATION_INFO_KEY);
+        sessionStorage.removeItem(REGISTRATION_INFO_KEY);
         if (cached)
         {
             try
@@ -70,27 +69,10 @@ export class AuthStackRegister extends LitElement
                 const info = JSON.parse(cached) as RegistrationInfo;
                 this._email = info.email;
                 this._displayName = info.name ?? '';
-                // Persist email+name so a page refresh can restore the form.
-                sessionStorage.setItem('authstack_reg_info', cached);
                 this._status = 'ready';
                 return;
             }
-            catch { /* malformed entry — fall through */ }
-        }
-
-        // On a page refresh the one-time cache above is gone; use the persisted copy.
-        const persisted = sessionStorage.getItem('authstack_reg_info');
-        if (persisted)
-        {
-            try
-            {
-                const info = JSON.parse(persisted) as RegistrationInfo;
-                this._email = info.email;
-                this._displayName = info.name ?? '';
-                this._status = 'ready';
-                return;
-            }
-            catch { /* malformed — fall through to server call */ }
+            catch { /* malformed entry — fall through to the server call */ }
         }
 
         try
@@ -98,7 +80,6 @@ export class AuthStackRegister extends LitElement
             const info = await authManager.getRegistrationInfo(nonce);
             this._email = info.email;
             this._displayName = info.name ?? '';
-            sessionStorage.setItem('authstack_reg_info', JSON.stringify(info));
             this._status = 'ready';
         }
         catch (err)
@@ -127,9 +108,7 @@ export class AuthStackRegister extends LitElement
         try
         {
             await authManager.register(this._state, displayName);
-            sessionStorage.removeItem('authstack_reg_nonce');
-            sessionStorage.removeItem('authstack_reg_info');
-            navigate(config.redirects.registered, config.mode);
+            navigate(signedInDestination(config.redirects.registered), config.mode);
         }
         catch (err)
         {

@@ -148,6 +148,9 @@ export class AuthManager extends EventTarget
     // The refresh in flight, shared by every caller that asks meanwhile, with the generation it began
     // under. The controller is what logout() uses to abort one that hangs.
     private _refreshing: { promise: Promise<void>; generation: number; abort: AbortController } | undefined = undefined;
+    // The destination the backend chose for the sign-in that just completed (a hook's redirectUrl),
+    // until a component takes it to navigate there.
+    private _redirectUrl: string | undefined = undefined;
 
     // display only — server is the source of truth for authorization;
     // never gate access decisions on the client-side JWT payload.
@@ -211,7 +214,21 @@ export class AuthManager extends EventTarget
     /** Clears auth state without a network call. */
     clearAuth(): void
     {
+        this._redirectUrl = undefined;
         this._update({ status: 'idle', accessToken: null, accessTokenInCookie: false, error: null });
+    }
+
+    /**
+     * The destination the backend chose for the sign-in that just completed, such as the
+     * `redirectUrl` a sign-in hook returns, or undefined when it chose none. Read once: the components
+     * take it to navigate after a sign-in, and a later call gets nothing. It is the backend's word and
+     * not yet checked, so a page that navigates to it passes it through `followableRedirect` first.
+     */
+    takeRedirectUrl(): string | undefined
+    {
+        const url = this._redirectUrl;
+        this._redirectUrl = undefined;
+        return url;
     }
 
     /** Restores the access token from persistent storage (e.g. sessionStorage in MPA mode). */
@@ -703,9 +720,14 @@ export class AuthManager extends EventTarget
         AuthManager._rememberPasskeySignIn(credentialId);
     }
 
-    /** Signs in with the access token as the backend delivered it: in the body, or in its cookie. */
-    private _deliver(tokens: AccessTokenDelivery): void
+    /**
+     * Signs in with the access token as the backend delivered it: in the body, or in its cookie. A
+     * `redirectUrl` with it is kept for the component that navigates next (takeRedirectUrl), and an
+     * answer without one, a refresh among them, leaves none.
+     */
+    private _deliver(tokens: AccessTokenDelivery & { redirectUrl?: string }): void
     {
+        this._redirectUrl = tokens.redirectUrl || undefined;
         if (tokens.accessTokenInCookie)
             this._update({ status: 'authenticated', accessToken: null, accessTokenInCookie: true, error: null });
         else
