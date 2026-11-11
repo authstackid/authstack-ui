@@ -31,7 +31,11 @@ export function followableRedirect(redirectUrl: string | undefined): string | un
     const sameOrigin = (url.protocol === 'https:' || url.protocol === 'http:')
         && url.origin === window.location.origin
         && !url.username && !url.password;
-    return sameOrigin ? `${url.pathname}${url.search}${url.hash}` : undefined;
+    if (!sameOrigin) return undefined;
+
+    // A path that starts with a second slash (`https://app//evil.example`) is on this origin as a
+    // URL, but handed to the browser as a path it is `//evil.example`, a host of its own.
+    return url.pathname.startsWith('//') ? undefined : `${url.pathname}${url.search}${url.hash}`;
 }
 
 /**

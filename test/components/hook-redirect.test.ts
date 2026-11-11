@@ -97,6 +97,15 @@ describe('the destination a sign-in hook chose', () =>
             expect(window.location.hostname).to.not.equal('evil.example');
         });
 
+        it('goes to the configured route instead for a path on its own origin that is another host once it is a path', async () =>
+        {
+            stubBackend(() => Response.json({ status: 'ok', accessToken: 'at', redirectUrl: `${window.location.origin}//evil.example/phish` }));
+            setFragment('nonce=nonce-secret');
+
+            await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await waitUntil(() => window.location.pathname === '/dashboard');
+        });
+
         it('goes to the configured route when the backend chose no destination', async () =>
         {
             stubBackend(() => Response.json({ status: 'ok', accessToken: 'at' }));
