@@ -238,7 +238,12 @@ export class AuthManager extends EventTarget
         return url;
     }
 
-    /** Restores the access token from persistent storage (e.g. sessionStorage in MPA mode). */
+    /**
+     * Puts an access token the app already holds back into the state, such as one that another part of
+     * the same page passed on. Do not keep the token in `sessionStorage` or `localStorage` to call this
+     * on the next page: any script on the page can read both. A page that loads fresh gets its token
+     * from `refreshTokens()`, which needs only the HttpOnly session cookie.
+     */
     restoreSession(tokens: { accessToken?: string | null }): void
     {
         const at = tokens.accessToken ?? this._state.accessToken;
