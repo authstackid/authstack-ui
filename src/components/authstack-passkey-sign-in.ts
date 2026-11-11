@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
+import { autofillRestartDelay, autofillRestartsAfter } from '../autofill-policy.js';
 import { getConfig, type PasskeyConfig } from '../config.js';
 import { navigate } from '../navigate.js';
 import type { PrfOutputHandler } from '../prf.js';
@@ -38,6 +39,8 @@ export class AuthStackPasskeySignIn extends LitElement
     // The background request behind the autofill. Only one WebAuthn request can run at a time, so
     // it is aborted before the prompt opens and restarted when the prompt is done.
     private _autofill: AbortController | null = null;
+    // The wait before the autofill starts again after a failure (`autofill-policy.ts`).
+    private _autofillRestart: ReturnType<typeof setTimeout> | undefined;
 
     override createRenderRoot(): HTMLElement
     {
@@ -56,13 +59,20 @@ export class AuthStackPasskeySignIn extends LitElement
         this.stopAutofill();
     }
 
-    private async startAutofill(): Promise<void>
+    // `failuresInARow` counts the failures of the starts before this one, when this start is a
+    // restart. A start the person makes, or the first one, counts none.
+    private async startAutofill(failuresInARow = 0): Promise<void>
     {
         this.stopAutofill();
-        if (this._step !== 'email' || !getConfig() || !await conditionalMediationSupported()) return;
+        if (this._step !== 'email' || !getConfig()) return;
 
+        // Created before the await below, so that the element going away during it aborts this start
+        // instead of leaving a request that nothing can abort.
         const controller = new AbortController();
         this._autofill = controller;
+        const supported = await conditionalMediationSupported();
+        if (!supported || controller.signal.aborted || !this.isConnected || this._step !== 'email') return;
+
         try
         {
             await authManager.signInWithPasskey({ conditional: true, signal: controller.signal, onPrfOutput: this.prfOutputHandler });
@@ -73,14 +83,25 @@ export class AuthStackPasskeySignIn extends LitElement
             // Aborted on purpose: the prompt is opening, or the element is gone.
             if (controller.signal.aborted) return;
             this._error = passkeyFailureMessage(err);
-            // A passkey that didn't verify, or a challenge that expired while the page sat open,
-            // shouldn't leave the autofill dead for the next try.
-            if (this._error) void this.startAutofill();
+            this.restartAutofillAfter(err, failuresInARow + 1);
         }
+    }
+
+    // A passkey that didn't verify, or a challenge that expired while the page sat open, shouldn't
+    // leave the autofill dead for the next try. Any other failure leaves it stopped, and so does a
+    // run of failures past the cap, since each restart is a call to the backend.
+    private restartAutofillAfter(err: unknown, failuresInARow: number): void
+    {
+        const delay = autofillRestartsAfter(err) ? autofillRestartDelay(failuresInARow) : undefined;
+        if (delay === undefined) return;
+
+        this._autofillRestart = setTimeout(() => void this.startAutofill(failuresInARow), delay);
     }
 
     private stopAutofill(): void
     {
+        clearTimeout(this._autofillRestart);
+        this._autofillRestart = undefined;
         this._autofill?.abort();
         this._autofill = null;
     }
