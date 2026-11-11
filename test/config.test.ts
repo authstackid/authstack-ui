@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { configure, getConfig } from '../src/config.js';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { authManager } from '../src/auth-manager.js';
+import { configure, getConfig, redirectIfSignedIn } from '../src/config.js';
 import type { AuthStackConfig } from '../src/config.js';
 
 const REDIRECTS = { signedIn: '/', register: '/register', registered: '/' };
@@ -59,5 +60,59 @@ describe('configure', () =>
         configure({ baseUrl: '/authstack/', redirects: REDIRECTS, signInItems: [] });
 
         expect(getConfig()?.baseUrl).toBe('/authstack');
+    });
+});
+
+describe('redirectIfSignedIn', () =>
+{
+    beforeEach(() =>
+    {
+        configure({
+            baseUrl: 'https://api.example.com/authstack',
+            mode: 'spa',
+            redirects: { signedIn: '/home', register: '/register', registered: '/home' },
+            signInItems: [],
+        });
+        authManager.clearAuth();
+    });
+
+    afterEach(() =>
+    {
+        authManager.clearAuth();
+        history.replaceState(null, '', '/');
+        vi.unstubAllGlobals();
+    });
+
+    function stubRefresh(body: unknown): void
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => body }));
+    }
+
+    it('sends on a signed-in user whose access token is in the page', async () =>
+    {
+        stubRefresh({ accessToken: 'header.eyJzdWIiOiJ1MSJ9.signature' });
+        await authManager.refreshTokens();
+
+        redirectIfSignedIn();
+
+        expect(window.location.pathname).toBe('/home');
+    });
+
+    it('sends on a signed-in user in cookie mode, where the page holds no token to read a user from', async () =>
+    {
+        stubRefresh({ accessTokenInCookie: true });
+        await authManager.refreshTokens();
+        expect(authManager.user).toBeNull();
+
+        redirectIfSignedIn();
+
+        expect(window.location.pathname).toBe('/home');
+    });
+
+    it('stays where it is when no one is signed in', () =>
+    {
+        redirectIfSignedIn();
+
+        expect(window.location.pathname).toBe('/');
     });
 });

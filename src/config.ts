@@ -108,7 +108,9 @@ export function getUser() { return authManager.user; }
 export function redirectIfSignedIn(): void
 {
     const config = getConfig();
-    if (!config || !authManager.user) return;
+    // isAuthenticated, not user: in cookie mode the page holds no access token to read a user from,
+    // and only the state knows the session is there.
+    if (!config || !authManager.isAuthenticated) return;
     navigate(config.redirects.signedIn, config.mode);
 }
 
