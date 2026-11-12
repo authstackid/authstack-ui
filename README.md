@@ -12,8 +12,25 @@ or any backend built to the same contract, and `createAuthenticatedFetch()` send
 npm install @authstackid/authstack-ui lit
 ```
 
-`lit` is a peer dependency. Importing the package registers every element; import the classes by name to keep only
-the ones you use in the bundle.
+`lit` is a peer dependency. The functions come from `@authstackid/authstack-ui`, which registers no element. Each
+element has an import of its own that registers it and exports its class, so the bundle holds only the elements you
+import:
+
+```ts
+import '@authstackid/authstack-ui/sign-in';
+import '@authstackid/authstack-ui/callback';
+import '@authstackid/authstack-ui/register';
+```
+
+| Import | Registers |
+|---|---|
+| `@authstackid/authstack-ui/sign-in` | `<authstack-sign-in>`, and `<authstack-passkey-sign-in>`, which it draws for a `passkey` item |
+| `@authstackid/authstack-ui/callback` | `<authstack-callback>` |
+| `@authstackid/authstack-ui/register` | `<authstack-register>` |
+| `@authstackid/authstack-ui/passkey-sign-in` | `<authstack-passkey-sign-in>` |
+| `@authstackid/authstack-ui/passkey-register` | `<authstack-passkey-register>` |
+| `@authstackid/authstack-ui/device-manager` | `<authstack-device-manager>` |
+| `@authstackid/authstack-ui/admin-open` | `<authstack-admin-open>` |
 
 For a page without a bundler, copy the browser build, `node_modules/@authstackid/authstack-ui/dist/umd/authstack-ui.js`,
 to where the page is served from. It includes Lit, registers the elements and puts `window.AuthStack` on the page,

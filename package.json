@@ -8,8 +8,36 @@
     "types": "./dist/esm/index.d.ts",
     "exports": {
         ".": {
-            "import": "./dist/esm/index.js",
-            "types": "./dist/esm/index.d.ts"
+            "types": "./dist/esm/index.d.ts",
+            "import": "./dist/esm/index.js"
+        },
+        "./sign-in": {
+            "types": "./dist/esm/components/authstack-sign-in.d.ts",
+            "import": "./dist/esm/components/authstack-sign-in.js"
+        },
+        "./callback": {
+            "types": "./dist/esm/components/authstack-callback.d.ts",
+            "import": "./dist/esm/components/authstack-callback.js"
+        },
+        "./register": {
+            "types": "./dist/esm/components/authstack-register.d.ts",
+            "import": "./dist/esm/components/authstack-register.js"
+        },
+        "./admin-open": {
+            "types": "./dist/esm/components/authstack-admin-open.d.ts",
+            "import": "./dist/esm/components/authstack-admin-open.js"
+        },
+        "./passkey-sign-in": {
+            "types": "./dist/esm/components/authstack-passkey-sign-in.d.ts",
+            "import": "./dist/esm/components/authstack-passkey-sign-in.js"
+        },
+        "./passkey-register": {
+            "types": "./dist/esm/components/authstack-passkey-register.d.ts",
+            "import": "./dist/esm/components/authstack-passkey-register.js"
+        },
+        "./device-manager": {
+            "types": "./dist/esm/components/authstack-device-manager.d.ts",
+            "import": "./dist/esm/components/authstack-device-manager.js"
         }
     },
     "files": [

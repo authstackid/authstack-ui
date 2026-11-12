@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import resolve from '@rollup/plugin-node-resolve';
 import terser from '@rollup/plugin-terser';
 import typescript from '@rollup/plugin-typescript';
@@ -8,21 +9,26 @@ import typescript from '@rollup/plugin-typescript';
 const esmExternal = (id) =>
     /^(lit|@lit|tslib)/.test(id);
 
+// The ESM build's entry points are the package's exports: the main import and one subpath per component.
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const esmInputs = Object.values(pkg.exports).map(entry => entry.import.replace(/^\.\/dist\/esm\//, 'src/').replace(/\.js$/, '.ts'));
+
 /** @type {import('rollup').RollupOptions[]} */
 export default [
     // ESM build (npm)
     {
-        input: 'src/index.ts',
+        input: esmInputs,
         external: esmExternal,
         output: {
             dir: 'dist/esm',
             format: 'esm',
             sourcemap: true,
             preserveModules: true,
+            preserveModulesRoot: 'src',
         },
         plugins: [
             resolve(),
-            // tsconfig.esm.json starts from the entry points, so the declarations cover what this build ships and
+            // tsconfig.esm.json holds the entry points, so the declarations cover what this build ships and
             // nothing else: not the admin pages, which are a bundle of their own (build:admin), nor browser.ts.
             typescript({ tsconfig: './tsconfig.esm.json', declaration: true, declarationDir: 'dist/esm' }),
         ],
