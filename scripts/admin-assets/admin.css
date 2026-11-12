@@ -67,6 +67,13 @@ body {
     background: var(--admin-bg-elev);
 }
 
+/* The shared brand mark (components/brand-mark.ts) has no size of its own. */
+.admin-topbar__brand > svg {
+    flex: none;
+    width: 26px;
+    height: 26px;
+}
+
 .admin-topbar__name {
     font-weight: 600;
 }
