@@ -1,22 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import packageJson from '../package.json';
 
-// What each import of the package registers, so an app ships only the components it imports. Vitest gives
-// this file a page of its own, so nothing is registered before the first import below.
-
-const TAGS = [
-    'authstack-sign-in',
-    'authstack-callback',
-    'authstack-register',
-    'authstack-admin-open',
-    'authstack-passkey-sign-in',
-    'authstack-passkey-register',
-    'authstack-device-manager',
-];
+// What each import of the package registers, so an app ships only the components it imports. Each case loads its
+// import into a fresh module graph and records the elements it defines.
 
 // The elements each subpath registers: its own, and the ones it draws.
 const REGISTERS: Record<string, string[]> = {
-    './sign-in': ['authstack-sign-in', 'authstack-passkey-sign-in'],
+    './sign-in': ['authstack-passkey-sign-in', 'authstack-sign-in'],
     './callback': ['authstack-callback'],
     './register': ['authstack-register'],
     './admin-open': ['authstack-admin-open'],
@@ -32,31 +22,36 @@ function sourceOf(subpath: string): string
     return packageExports[subpath].import.replace(/^\.\/dist\/esm\//, '../src/');
 }
 
-function registered(): string[]
+// Loads the module afresh, with customElements.define recording the tags in place of defining them, so an element
+// an earlier case loaded is counted again.
+async function definedBy(source: string): Promise<string[]>
 {
-    return TAGS.filter(tag => customElements.get(tag) !== undefined);
+    vi.resetModules();
+    const defined: string[] = [];
+    vi.spyOn(customElements, 'define').mockImplementation(name => { defined.push(name); });
+    await import(/* @vite-ignore */ source);
+    return defined.sort();
 }
 
 describe('the package imports', () =>
 {
-    it('register no element through the main import', async () =>
+    afterEach(() =>
     {
-        await import('../src/index.js');
-
-        expect(registered()).toEqual([]);
+        vi.restoreAllMocks();
     });
 
-    it('register, through each subpath, its component and what it draws, and nothing else', async () =>
+    it('register no element through the main import', async () =>
     {
-        // Imported one after another into the same page, so each import may only add its own elements to
-        // what the ones before it registered.
-        const expected = new Set<string>();
-        for (const subpath of Object.keys(REGISTERS))
-        {
-            await import(/* @vite-ignore */ sourceOf(subpath));
-            REGISTERS[subpath].forEach(tag => expected.add(tag));
+        expect(await definedBy('../src/index.js')).toEqual([]);
+    });
 
-            expect(registered(), `after importing ${subpath}`).toEqual(TAGS.filter(tag => expected.has(tag)));
-        }
+    it('have a case below for each subpath', () =>
+    {
+        expect(Object.keys(packageExports).filter(subpath => subpath !== '.').sort()).toEqual(Object.keys(REGISTERS).sort());
+    });
+
+    it.each(Object.entries(REGISTERS))('register, through %s, %j and nothing else', async (subpath, tags) =>
+    {
+        expect(await definedBy(sourceOf(subpath))).toEqual(tags);
     });
 });

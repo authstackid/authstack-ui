@@ -50,7 +50,7 @@
     "scripts": {
         "build": "node scripts/clean.js && rollup -c",
         "build:admin": "node scripts/build-admin.js",
-        "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/esm",
+        "build:types": "tsc -p tsconfig.esm.json --emitDeclarationOnly --declaration --outDir dist/esm",
         "dev": "rollup -c --watch",
         "test": "vitest run",
         "test:watch": "vitest",

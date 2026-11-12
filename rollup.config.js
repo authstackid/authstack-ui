@@ -44,7 +44,8 @@ export default [
         plugins: [
             resolve(),
             typescript({ tsconfig: './tsconfig.json', declaration: false, declarationMap: false }),
-            terser({ ecma: 2020, format: { comments: false } }),
+            // 'some' keeps the @license headers of what the bundle includes, Lit's among them.
+            terser({ ecma: 2020, format: { comments: 'some' } }),
         ],
     },
 ];
