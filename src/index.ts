@@ -1,11 +1,5 @@
-// Components
-export { AuthStackSignIn } from './components/authstack-sign-in.js';
-export { AuthStackCallback } from './components/authstack-callback.js';
-export { AuthStackRegister } from './components/authstack-register.js';
-export { AuthStackAdminOpen } from './components/authstack-admin-open.js';
-export { AuthStackPasskeySignIn } from './components/authstack-passkey-sign-in.js';
-export { AuthStackPasskeyRegister } from './components/authstack-passkey-register.js';
-export { AuthStackDeviceManager } from './components/authstack-device-manager.js';
+// The package's main import: functions, classes and types, with no element registered. Each component is a
+// subpath of its own (package.json exports), which registers it, so an app ships only the ones it imports.
 
 // Functions and classes: call configure() once during app init. The list is public-api.ts, which the
 // browser build puts on window.AuthStack too.

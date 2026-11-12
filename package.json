@@ -8,8 +8,36 @@
     "types": "./dist/esm/index.d.ts",
     "exports": {
         ".": {
-            "import": "./dist/esm/index.js",
-            "types": "./dist/esm/index.d.ts"
+            "types": "./dist/esm/index.d.ts",
+            "import": "./dist/esm/index.js"
+        },
+        "./sign-in": {
+            "types": "./dist/esm/components/authstack-sign-in.d.ts",
+            "import": "./dist/esm/components/authstack-sign-in.js"
+        },
+        "./callback": {
+            "types": "./dist/esm/components/authstack-callback.d.ts",
+            "import": "./dist/esm/components/authstack-callback.js"
+        },
+        "./register": {
+            "types": "./dist/esm/components/authstack-register.d.ts",
+            "import": "./dist/esm/components/authstack-register.js"
+        },
+        "./admin-open": {
+            "types": "./dist/esm/components/authstack-admin-open.d.ts",
+            "import": "./dist/esm/components/authstack-admin-open.js"
+        },
+        "./passkey-sign-in": {
+            "types": "./dist/esm/components/authstack-passkey-sign-in.d.ts",
+            "import": "./dist/esm/components/authstack-passkey-sign-in.js"
+        },
+        "./passkey-register": {
+            "types": "./dist/esm/components/authstack-passkey-register.d.ts",
+            "import": "./dist/esm/components/authstack-passkey-register.js"
+        },
+        "./device-manager": {
+            "types": "./dist/esm/components/authstack-device-manager.d.ts",
+            "import": "./dist/esm/components/authstack-device-manager.js"
         }
     },
     "files": [
@@ -22,7 +50,7 @@
     "scripts": {
         "build": "node scripts/clean.js && rollup -c",
         "build:admin": "node scripts/build-admin.js",
-        "build:types": "tsc --emitDeclarationOnly --declaration --outDir dist/esm",
+        "build:types": "tsc -p tsconfig.esm.json --emitDeclarationOnly --declaration --outDir dist/esm",
         "dev": "rollup -c --watch",
         "test": "vitest run",
         "test:watch": "vitest",
@@ -42,6 +70,7 @@
     "devDependencies": {
         "@open-wc/testing": "^4.0.0",
         "@rollup/plugin-node-resolve": "^15.0.0",
+        "@rollup/plugin-terser": "^0.4.4",
         "@rollup/plugin-typescript": "^11.0.0",
         "@web/dev-server-esbuild": "^2.0.0",
         "@web/test-runner": "^0.19.0",
