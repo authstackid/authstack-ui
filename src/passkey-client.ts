@@ -17,6 +17,8 @@ import {
     passkeysSupported,
     prfSaltOf,
     registrationToJson,
+    signalAcceptedCredentials,
+    signalUnknownCredential,
     toCreationOptions,
     toRequestOptions,
     type CreationOptionsJson,
@@ -35,6 +37,9 @@ export class PasskeyClient
 {
     // A registration by email code whose prompt was dismissed — see register.
     private _pendingRegistration: { key: string; expiresAt: number; begin: RegistrationBegin } | null = null;
+
+    // Whether the last list told the browser which passkeys the backend holds, which a removal then does again.
+    private _listSignalled = false;
 
     /**
      * @param _baseUrl the backend's base URL, read for each request
@@ -126,10 +131,23 @@ export class PasskeyClient
         if (options.credentialId && credentialId !== options.credentialId)
             throw new PasskeyError('wrong_passkey', 'That passkey is not the one this page was signed in with.');
 
-        const result = await this._post('/passkey/login/complete', {
-            challengeId: begin.challengeId,
-            credential:  assertionToJson(credential),
-        });
+        let result: unknown;
+        try
+        {
+            result = await this._post('/passkey/login/complete', {
+                challengeId: begin.challengeId,
+                credential:  assertionToJson(credential),
+            });
+        }
+        catch (err)
+        {
+            // The backend no longer has this passkey, as after it was removed, so the browser is told and
+            // stops offering it: in its prompt, in the autofill, and in an unlock. Any other failure says
+            // nothing about the passkey.
+            if (err instanceof PasskeyError && err.code === 'passkey_unknown')
+                signalUnknownCredential(begin.options.rpId ?? location.hostname, credentialId);
+            throw err;
+        }
         completeSignIn(this._session, result as TokenResponse, credentialId);
 
         // Only when the backend asked for PRF, as at registration: with EnablePrf off nothing changes.
@@ -143,6 +161,7 @@ export class PasskeyClient
     async list(): Promise<PasskeyDevice[]>
     {
         const data = await this._deviceRequest('GET', '/passkey/devices') as PasskeyDeviceList;
+        this._listSignalled = signalAcceptedCredentials(data.rpId, data.userId, data.devices.map(d => d.credentialId));
         return data.devices;
     }
 
@@ -154,6 +173,16 @@ export class PasskeyClient
     async remove(credentialId: string): Promise<void>
     {
         await this._deviceRequest('DELETE', `/passkey/devices/${encodeURIComponent(credentialId)}`);
+
+        // The browser is told the list as the backend holds it now, read again, and not the one this
+        // page loaded minus this passkey: a passkey added from another tab or device since would be
+        // missing from that one, and the browser would drop it. Only once the list has told the browser
+        // anything, so a backend or browser without the signal costs no request.
+        if (this._listSignalled)
+        {
+            // A failed read changes nothing: the signal is a hint, and the removal itself is done.
+            this.list().catch(() => undefined);
+        }
     }
 
     // Checked before begin, which would otherwise spend an email code on a browser that can't finish.

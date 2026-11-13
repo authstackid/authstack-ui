@@ -263,6 +263,9 @@ export class AuthManager extends EventTarget
      * The signed-in user's passkeys, oldest first.
      * Calls GET {baseUrl}/passkey/devices. Throws PasskeyError on failure (`sign_in_required`
      * when there is no session).
+     *
+     * Where the browser has the WebAuthn signal API and the backend sends its `rpId` and `userId`,
+     * the browser is told which passkeys the backend holds, so it stops offering one that was removed.
      */
     listPasskeys(): Promise<PasskeyDevice[]>
     {
@@ -283,7 +286,8 @@ export class AuthManager extends EventTarget
      * Removes one of the signed-in user's passkeys. It can no longer sign in, and the sessions it
      * signed in are ended — a device that is still signed in with it is signed out at its next
      * refresh. Calls DELETE {baseUrl}/passkey/devices/{credentialId}. Throws PasskeyError on
-     * failure (`passkey_not_found`).
+     * failure (`passkey_not_found`). Where `listPasskeys` told the browser which passkeys the
+     * backend holds, the browser is told again, from a fresh read of the list.
      */
     removePasskey(credentialId: string): Promise<void>
     {

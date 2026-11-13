@@ -66,9 +66,13 @@ function withPrf<T extends object>(credential: T, prf: { enabled?: boolean; resu
     return { ...credential, getClientExtensionResults: () => ({ prf }) };
 }
 
-function stubBrowser(credentials: { create?: () => Promise<unknown>; get?: (o: unknown) => Promise<unknown> })
+// `signals` are the WebAuthn signal API's functions on PublicKeyCredential; a browser without them has none.
+function stubBrowser(
+    credentials: { create?: () => Promise<unknown>; get?: (o: unknown) => Promise<unknown> },
+    signals: Record<string, unknown> = {},
+)
 {
-    vi.stubGlobal('PublicKeyCredential', function PublicKeyCredential() {});
+    vi.stubGlobal('PublicKeyCredential', Object.assign(function PublicKeyCredential() {}, signals));
     Object.defineProperty(navigator, 'credentials', {
         configurable: true,
         value: { create: vi.fn(credentials.create ?? (async () => CREATED)), get: vi.fn(credentials.get ?? (async () => ASSERTED)) },
@@ -741,5 +745,276 @@ describe('managing passkeys', () =>
 
         expect(headerOf(fetchMock, 0, 'Authorization')).toBeNull();
         expect((fetchMock.mock.calls[0][1] as RequestInit).credentials).toBe('include');
+    });
+});
+
+// ── Telling the browser what the backend knows ───────────────────────────────
+
+describe('telling the browser what the backend knows', () =>
+{
+    const DEVICE_A = { credentialId: 'AQID', name: 'Work laptop', createdAt: '2026-10-01T00:00:00Z', lastUsedAt: '2026-10-02T00:00:00Z' };
+    const DEVICE_B = { credentialId: 'BAUG', name: 'Phone', createdAt: '2026-10-03T00:00:00Z', lastUsedAt: '2026-10-04T00:00:00Z' };
+    const LIST_FIELDS = { rpId: 'example.com', userId: 'dXNlci0x' };
+    const noContent = { ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response;
+
+    function signalSpies()
+    {
+        return {
+            signalUnknownCredential:      vi.fn(async () => undefined),
+            signalAllAcceptedCredentials: vi.fn(async () => undefined),
+        };
+    }
+
+    // Lets a request the page doesn't wait for finish, before a test says it never happened.
+    async function settle(): Promise<void>
+    {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+    }
+
+    describe('at sign-in', () =>
+    {
+        function failCompleteWith(code: string, status = 401): ReturnType<typeof vi.fn>
+        {
+            const fetchMock = vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS }))
+                .mockResolvedValueOnce(jsonResponse({ error: code, message: 'no' }, status));
+            vi.stubGlobal('fetch', fetchMock);
+            return fetchMock;
+        }
+
+        it('tells the browser about a passkey the backend does not know, once, with the RP ID and the credential ID', async () =>
+        {
+            failCompleteWith('passkey_unknown');
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+
+            expect(signals.signalUnknownCredential).toHaveBeenCalledTimes(1);
+            expect(signals.signalUnknownCredential).toHaveBeenCalledWith({ rpId: 'example.com', credentialId: 'AQID' });
+            expect(signals.signalAllAcceptedCredentials).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['passkey_invalid', 401],
+            ['challenge_invalid', 400],
+            ['user_locked', 403],
+            ['rate_limited', 429],
+        ])('says nothing for %s, which is not about the passkey', async (code, status) =>
+        {
+            failCompleteWith(code, status);
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code });
+
+            expect(signals.signalUnknownCredential).not.toHaveBeenCalled();
+        });
+
+        it('says nothing when the sign-in works', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS }))
+                .mockResolvedValueOnce(jsonResponse({ accessToken: 'at-2' })));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            await makeManager().signInWithPasskey();
+
+            expect(signals.signalUnknownCredential).not.toHaveBeenCalled();
+        });
+
+        it('says it for the autofill request, and for an unlock that names the passkey', async () =>
+        {
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            failCompleteWith('passkey_unknown');
+            await expect(makeManager().signInWithPasskey({ conditional: true })).rejects.toMatchObject({ code: 'passkey_unknown' });
+            failCompleteWith('passkey_unknown');
+            await expect(makeManager().signInWithPasskey({ credentialId: 'AQID' })).rejects.toMatchObject({ code: 'passkey_unknown' });
+
+            expect(signals.signalUnknownCredential).toHaveBeenCalledTimes(2);
+        });
+
+        it('takes the RP ID from the page when the options name none', async () =>
+        {
+            const { rpId: _rpId, ...withoutRpId } = REQUEST_OPTIONS;
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: withoutRpId }))
+                .mockResolvedValueOnce(jsonResponse({ error: 'passkey_unknown', message: 'no' }, 401)));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+
+            expect(signals.signalUnknownCredential).toHaveBeenCalledWith({ rpId: location.hostname, credentialId: 'AQID' });
+        });
+
+        it('fails as before in a browser without the signal API', async () =>
+        {
+            failCompleteWith('passkey_unknown');
+            stubBrowser({});
+
+            await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+        });
+
+        it.each([
+            ['rejects', () => Promise.reject(new Error('refused'))],
+            ['throws', () => { throw new Error('refused'); }],
+        ])('fails as before when the signal %s', async (_how, signal) =>
+        {
+            failCompleteWith('passkey_unknown');
+            stubBrowser({}, { signalUnknownCredential: vi.fn(signal) });
+
+            await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_unknown' });
+            await settle();
+        });
+    });
+
+    describe('in the list of passkeys', () =>
+    {
+        function signedInManager(): AuthManager
+        {
+            const manager = makeManager();
+            manager.setTokens({ accessToken: 'at-1' });
+            return manager;
+        }
+
+        it('tells the browser which passkeys the backend holds when the list loads', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A, DEVICE_B], ...LIST_FIELDS })));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            const devices = await signedInManager().listPasskeys();
+
+            expect(devices).toEqual([DEVICE_A, DEVICE_B]);
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledTimes(1);
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledWith({ ...LIST_FIELDS, allAcceptedCredentialIds: ['AQID', 'BAUG'] });
+            expect(signals.signalUnknownCredential).not.toHaveBeenCalled();
+        });
+
+        it('tells it an empty list too, which is how the browser forgets the last passkey', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [], ...LIST_FIELDS })));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            await signedInManager().listPasskeys();
+
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledWith({ ...LIST_FIELDS, allAcceptedCredentialIds: [] });
+        });
+
+        it.each([
+            ['no rpId', { userId: 'dXNlci0x' }],
+            ['no userId', { rpId: 'example.com' }],
+            ['neither, as an older backend sends', {}],
+        ])('tells the browser nothing when the backend sent %s', async (_what, fields) =>
+        {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A], ...fields })));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+
+            const devices = await signedInManager().listPasskeys();
+
+            expect(devices).toEqual([DEVICE_A]);
+            expect(signals.signalAllAcceptedCredentials).not.toHaveBeenCalled();
+        });
+
+        it('lists as before in a browser without the signal API', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A], ...LIST_FIELDS })));
+            stubBrowser({});
+
+            expect(await signedInManager().listPasskeys()).toEqual([DEVICE_A]);
+        });
+
+        it.each([
+            ['rejects', () => Promise.reject(new Error('refused'))],
+            ['throws', () => { throw new Error('refused'); }],
+        ])('lists as before when the signal %s', async (_how, signal) =>
+        {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A], ...LIST_FIELDS })));
+            stubBrowser({}, { signalAllAcceptedCredentials: vi.fn(signal) });
+
+            expect(await signedInManager().listPasskeys()).toEqual([DEVICE_A]);
+            await settle();
+        });
+
+        it('tells the browser again after a removal, from a fresh read of the list', async () =>
+        {
+            // Another tab added a passkey since the list loaded: the fresh read has it, and a list worked out
+            // from the first read would not, so the browser would drop it.
+            const fetchMock = vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A, DEVICE_B], ...LIST_FIELDS }))
+                .mockResolvedValueOnce(noContent)
+                .mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_B, { ...DEVICE_A, credentialId: 'CAkK' }], ...LIST_FIELDS }));
+            vi.stubGlobal('fetch', fetchMock);
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+            const manager = signedInManager();
+
+            await manager.listPasskeys();
+            await manager.removePasskey('AQID');
+            await vi.waitFor(() => expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledTimes(2));
+
+            expect((fetchMock.mock.calls[1][1] as RequestInit).method).toBe('DELETE');
+            expect(fetchMock.mock.calls[2][0]).toBe(`${BASE}/passkey/devices`);
+            expect((fetchMock.mock.calls[2][1] as RequestInit).method).toBe('GET');
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenLastCalledWith({ ...LIST_FIELDS, allAcceptedCredentialIds: ['BAUG', 'CAkK'] });
+        });
+
+        it('tells it the list is empty after the last passkey is removed', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A], ...LIST_FIELDS }))
+                .mockResolvedValueOnce(noContent)
+                .mockResolvedValueOnce(jsonResponse({ devices: [], ...LIST_FIELDS })));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+            const manager = signedInManager();
+
+            await manager.listPasskeys();
+            await manager.removePasskey('AQID');
+
+            await vi.waitFor(() => expect(signals.signalAllAcceptedCredentials).toHaveBeenLastCalledWith({ ...LIST_FIELDS, allAcceptedCredentialIds: [] }));
+        });
+
+        it.each([
+            ['the backend sent no RP ID or user ID', { devices: [DEVICE_A] }, true],
+            ['the browser has no signal API', { devices: [DEVICE_A], ...LIST_FIELDS }, false],
+        ])('reads the list no second time after a removal when %s', async (_why, list, hasApi) =>
+        {
+            const fetchMock = vi.fn()
+                .mockResolvedValueOnce(jsonResponse(list))
+                .mockResolvedValueOnce(noContent);
+            vi.stubGlobal('fetch', fetchMock);
+            stubBrowser({}, hasApi ? signalSpies() : {});
+            const manager = signedInManager();
+
+            await manager.listPasskeys();
+            await manager.removePasskey('AQID');
+            await settle();
+
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        });
+
+        it('still removes the passkey when the read after it fails', async () =>
+        {
+            vi.stubGlobal('fetch', vi.fn()
+                .mockResolvedValueOnce(jsonResponse({ devices: [DEVICE_A], ...LIST_FIELDS }))
+                .mockResolvedValueOnce(noContent)
+                .mockRejectedValueOnce(new TypeError('Failed to fetch')));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+            const manager = signedInManager();
+
+            await manager.listPasskeys();
+            await expect(manager.removePasskey('AQID')).resolves.toBeUndefined();
+            await settle();
+
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledTimes(1);
+        });
     });
 });
