@@ -55,8 +55,7 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:components": "wtr",
-        "typecheck": "tsc --noEmit",
-        "lint": "eslint src"
+        "typecheck": "tsc --noEmit"
     },
     "keywords": [
         "oauth",
