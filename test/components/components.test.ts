@@ -1,12 +1,10 @@
 import { fixture, expect, html, elementUpdated, waitUntil } from '@open-wc/testing';
 import '../../src/components/authstack-sign-in.js';
 import '../../src/components/authstack-callback.js';
-import '../../src/components/authstack-admin-open.js';
 import '../../src/components/authstack-passkey-sign-in.js';
 import '../../src/components/authstack-passkey-register.js';
 import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import type { AuthStackCallback } from '../../src/components/authstack-callback.js';
-import type { AuthStackAdminOpen } from '../../src/components/authstack-admin-open.js';
 import type { AuthStackPasskeySignIn } from '../../src/components/authstack-passkey-sign-in.js';
 import type { AuthStackPasskeyRegister } from '../../src/components/authstack-passkey-register.js';
 import { configure } from '../../src/config.js';
@@ -293,54 +291,6 @@ describe('<authstack-callback>', () =>
             const offered = [...el.querySelectorAll('.authstack-callback__provider')]
                 .map(n => n.getAttribute('data-provider'));
             expect(offered).to.deep.equal(['google']);
-        });
-    });
-});
-
-// ── <authstack-admin-open> ────────────────────────────────────────────────────
-
-describe('<authstack-admin-open>', () =>
-{
-    afterEach(restoreUrl);
-
-    it('renders nothing before configure() has been called', async () =>
-    {
-        const el = await fixture<AuthStackAdminOpen>(html`<authstack-admin-open></authstack-admin-open>`);
-        await elementUpdated(el);
-
-        expect(el.shadowRoot!.querySelector('a')).to.not.exist;
-    });
-
-    describe('once configured', () =>
-    {
-        beforeEach(configureApp);
-
-        it('links to {baseUrl}/admin in a new tab', async () =>
-        {
-            const el = await fixture<AuthStackAdminOpen>(html`<authstack-admin-open></authstack-admin-open>`);
-            await elementUpdated(el);
-
-            const link = el.shadowRoot!.querySelector('a');
-            expect(link).to.exist;
-            expect(link!.getAttribute('href')).to.equal('https://api.example.com/authstack/admin');
-            expect(link!.getAttribute('target')).to.equal('_blank');
-            expect(link!.getAttribute('rel')).to.equal('noopener noreferrer');
-        });
-
-        it('defaults the label to "AuthStack Admin"', async () =>
-        {
-            const el = await fixture<AuthStackAdminOpen>(html`<authstack-admin-open></authstack-admin-open>`);
-            await elementUpdated(el);
-
-            expect(el.shadowRoot!.querySelector('.label')?.textContent?.trim()).to.equal('AuthStack Admin');
-        });
-
-        it('takes a custom label', async () =>
-        {
-            const el = await fixture<AuthStackAdminOpen>(html`<authstack-admin-open label="Open AuthStack"></authstack-admin-open>`);
-            await elementUpdated(el);
-
-            expect(el.shadowRoot!.querySelector('.label')?.textContent?.trim()).to.equal('Open AuthStack');
         });
     });
 });
