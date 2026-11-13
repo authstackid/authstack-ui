@@ -250,6 +250,9 @@ export class AuthManager extends EventTarget
      * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
      * passkey's output once the user is signed in, and the returned promise waits for it.
      *
+     * When the backend answers `passkey_unknown`, the browser is told that passkey is unknown, where
+     * it has the WebAuthn signal API, so it stops offering it.
+     *
      * Throws PasskeyError on failure (`wrong_passkey` when `credentialId` is given and another passkey answered).
      */
     signInWithPasskey(

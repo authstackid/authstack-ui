@@ -1016,5 +1016,39 @@ describe('telling the browser what the backend knows', () =>
 
             expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledTimes(1);
         });
+
+        it.each([
+            ['the older read answers last', ['newer', 'older']],
+            ['the older read answers first', ['older', 'newer']],
+        ])('tells the browser only the newest list when %s', async (_order, answers) =>
+        {
+            // Two removals close together each start a read. Whichever answers last, the browser must end up
+            // told the list of the newest read, and an older one must not tell it a passkey is still held.
+            const held: Record<string, { promise: Promise<Response>; resolve: (response: Response) => void }> = {};
+            for (const name of ['older', 'newer'])
+            {
+                let resolve!: (response: Response) => void;
+                held[name] = { promise: new Promise<Response>(r => { resolve = r; }), resolve };
+            }
+            vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(held.older.promise).mockReturnValueOnce(held.newer.promise));
+            const signals = signalSpies();
+            stubBrowser({}, signals);
+            const manager = signedInManager();
+
+            const reads = [manager.listPasskeys(), manager.listPasskeys()];
+            const lists: Record<string, Response> = {
+                older: jsonResponse({ devices: [DEVICE_A, DEVICE_B], ...LIST_FIELDS }),
+                newer: jsonResponse({ devices: [DEVICE_B], ...LIST_FIELDS }),
+            };
+            for (const name of answers)
+            {
+                held[name].resolve(lists[name]);
+                await settle();
+            }
+            await Promise.all(reads);
+
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledTimes(1);
+            expect(signals.signalAllAcceptedCredentials).toHaveBeenCalledWith({ ...LIST_FIELDS, allAcceptedCredentialIds: ['BAUG'] });
+        });
     });
 });

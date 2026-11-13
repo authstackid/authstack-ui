@@ -41,6 +41,10 @@ export class PasskeyClient
     // Whether the last list told the browser which passkeys the backend holds, which a removal then does again.
     private _listSignalled = false;
 
+    // How many list reads have started. Only the newest tells the browser, so reads that finish out of
+    // order, as two removals close together make them, leave it with the newest list and not an older one.
+    private _listReads = 0;
+
     /**
      * @param _baseUrl the backend's base URL, read for each request
      * @param _authenticatedFetch sends the requests made as the signed-in user, renewing an access
@@ -160,8 +164,10 @@ export class PasskeyClient
 
     async list(): Promise<PasskeyDevice[]>
     {
+        const read = ++this._listReads;
         const data = await this._deviceRequest('GET', '/passkey/devices') as PasskeyDeviceList;
-        this._listSignalled = signalAcceptedCredentials(data.rpId, data.userId, data.devices.map(d => d.credentialId));
+        if (read === this._listReads)
+            this._listSignalled = signalAcceptedCredentials(data.rpId, data.userId, data.devices.map(d => d.credentialId));
         return data.devices;
     }
 
