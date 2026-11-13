@@ -4,7 +4,9 @@ import { classMap } from 'lit/directives/class-map.js';
 import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
 import type { ErrorCode, ErrorResponse } from '../contract.js';
+import { message } from '../messages.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
+import { messageWithStrong } from './message-html.js';
 import { uniqueId } from './unique-id.js';
 import './authstack-passkey-sign-in.js';
 
@@ -97,17 +99,23 @@ const attributionStyles = css`
 `;
 
 /**
- * Wording for a magic link that could not be sent, keyed by the code the backend answers with. The
- * form shows this and never the backend's own `message`, as the callback and the passkey steps do, so
+ * Wording for a magic link that could not be sent, by the code the backend answers with. The form
+ * shows this and never the backend's own `message`, as the callback and the passkey steps do, so
  * every screen of the library speaks in one voice. `/magic-link/send` answers 400 `invalid_email`,
  * 429 `rate_limited` and 500 `server_error`; the rest, and a request that never arrived, read the same.
+ *
+ * `invalid_email` is the passkey step's wording too. `rate_limited` is not: that one is about the
+ * passkey's codes, so the link's limit is a message of its own.
  */
-const MAGIC_LINK_COPY: Partial<Record<ErrorCode, string>> = {
-    invalid_email: 'Enter a valid email address.',
-    rate_limited: 'Too many sign-in links for this address. Try again later.',
-};
-
-const MAGIC_LINK_FAILURE = 'Something went wrong. Please try again.';
+function magicLinkFailure(code: ErrorCode | undefined): string
+{
+    switch (code)
+    {
+        case 'invalid_email': return message('invalid_email');
+        case 'rate_limited': return message('magic_link.rate_limited');
+        default: return message('magic_link.failed');
+    }
+}
 
 @customElement('authstack-sign-in')
 export class AuthStackSignIn extends LitElement
@@ -246,7 +254,7 @@ export class AuthStackSignIn extends LitElement
             {
                 const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
                 this._mlStatus = 'idle';
-                this._mlError = (body.error && MAGIC_LINK_COPY[body.error]) || MAGIC_LINK_FAILURE;
+                this._mlError = magicLinkFailure(body.error);
                 return;
             }
 
@@ -256,7 +264,7 @@ export class AuthStackSignIn extends LitElement
         {
             // The request never arrived, or the answer could not be read.
             this._mlStatus = 'idle';
-            this._mlError = MAGIC_LINK_FAILURE;
+            this._mlError = magicLinkFailure(undefined);
         }
     }
 
@@ -306,12 +314,12 @@ export class AuthStackSignIn extends LitElement
                                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
                                 <path d="m16 19 2 2 4-4"/>
                             </svg>
-                            <p class="authstack-sign-in__ml-sent-title">Check your inbox</p>
-                            <p class="authstack-sign-in__ml-sent-body">We sent a sign-in link to <strong>${this._mlEmail}</strong>.</p>
+                            <p class="authstack-sign-in__ml-sent-title">${message('magic_link.sent_title')}</p>
+                            <p class="authstack-sign-in__ml-sent-body">${messageWithStrong('magic_link.sent_body', 'email', this._mlEmail)}</p>
                             <button
                                 class="authstack-sign-in__ml-retry"
                                 @click=${() => { this._mlStatus = 'idle'; this._mlError = null; }}>
-                                Send again
+                                ${message('magic_link.send_again')}
                             </button>
                         </div>
                     `;
@@ -323,7 +331,7 @@ export class AuthStackSignIn extends LitElement
                     <form class="authstack-sign-in__ml" @submit=${this.handleMagicLinkSubmit} novalidate>
                         <div class="authstack-sign-in__ml-field">
                             <label class="authstack-sign-in__ml-label" for=${this._mlEmailId}>
-                                ${ml.label ?? 'Email'}
+                                ${ml.label ?? message('magic_link.label')}
                             </label>
                             <input
                                 id=${this._mlEmailId}
@@ -334,7 +342,7 @@ export class AuthStackSignIn extends LitElement
                                 ?disabled=${anyBusy}
                                 required
                                 autocomplete="email"
-                                placeholder=${ml.placeholder ?? 'you@example.com'} />
+                                placeholder=${ml.placeholder ?? message('magic_link.placeholder')} />
                         </div>
                         ${this._mlError ? html`<div class="authstack-sign-in__ml-error" role="alert">${this._mlError}</div>` : nothing}
                         <!-- Carries the same __icon / __label pair as the provider buttons so a host
@@ -350,7 +358,7 @@ export class AuthStackSignIn extends LitElement
                                 ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>`
                                 : html`<span class="authstack-sign-in__icon" aria-hidden="true">${MAIL_ICON}</span>`
                             }
-                            <span class="authstack-sign-in__label">${ml.submitLabel ?? 'Send sign-in link'}</span>
+                            <span class="authstack-sign-in__label">${ml.submitLabel ?? message('magic_link.submit')}</span>
                         </button>
                     </form>
                 `;
@@ -380,7 +388,7 @@ export class AuthStackSignIn extends LitElement
                     })}
                     ?disabled=${anyBusy}
                     aria-busy=${isLoading ? 'true' : 'false'}
-                    aria-label=${isLoading ? 'Signing in…' : provider.label}
+                    aria-label=${isLoading ? message('sign_in.signing_in') : provider.label}
                     @click=${() => this.handleClick(provider.id)}>
                     ${isLoading && hasIcon ? spinner : icon}
                     ${isLoading && !hasIcon ? spinner : nothing}

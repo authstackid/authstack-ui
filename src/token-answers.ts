@@ -1,5 +1,6 @@
 import type { ErrorCode, ErrorResponse, ExchangeResponse, TokenResponse } from './contract.js';
 import type { LicenseTracker } from './license.js';
+import { message } from './messages.js';
 import type { AuthSession, AuthState } from './session.js';
 
 export interface RegistrationInfo {
@@ -200,10 +201,10 @@ export class TokenAnswers
 
         const data = await readAnswer<ExchangeResponse>(res, this._license);
         if (data.status !== 'registration_required')
-            throw new Error('Registration state not found or expired.');
+            throw new Error(message('register.not_found'));
         // email is absent when the page was refreshed — the server only reveals it once.
         if (!data.email)
-            throw new Error('Registration page was refreshed. Please sign in again to continue.');
+            throw new Error(message('register.refreshed'));
 
         return { email: data.email, name: data.name };
     }

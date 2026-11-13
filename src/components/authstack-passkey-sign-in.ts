@@ -3,10 +3,12 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
 import { autofillRestartDelay, autofillRestartsAfter } from '../autofill-policy.js';
 import { getConfig, type PasskeyConfig } from '../config.js';
+import { message } from '../messages.js';
 import { navigate } from '../navigate.js';
 import type { PrfOutputHandler } from '../prf.js';
 import { signedInDestination } from '../redirect.js';
 import { conditionalMediationSupported } from '../webauthn.js';
+import { messageWithStrong } from './message-html.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
 import { uniqueId } from './unique-id.js';
 
@@ -225,11 +227,10 @@ export class AuthStackPasskeySignIn extends LitElement
             return html`
                 <form class="authstack-passkey" @submit=${this.handleCreate} novalidate>
                     <p class="authstack-passkey__sent" id=${this._hintId}>
-                        We sent a 6-digit code to <strong>${this._email.trim()}</strong>.
-                        Enter it to create a passkey on this device.
+                        ${messageWithStrong('passkey.code_sent', 'email', this._email.trim())}
                     </p>
                     <div class="authstack-passkey__field">
-                        <label class="authstack-passkey__label" for=${this._codeId}>Code</label>
+                        <label class="authstack-passkey__label" for=${this._codeId}>${message('passkey.code_label')}</label>
                         <input
                             id=${this._codeId}
                             aria-describedby=${this._hintId}
@@ -250,14 +251,14 @@ export class AuthStackPasskeySignIn extends LitElement
                         ?disabled=${this._busy || !this._code.trim()}
                         aria-busy=${this._busy ? 'true' : 'false'}>
                         ${this._busy ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>` : nothing}
-                        Create passkey
+                        ${message('passkey.create')}
                     </button>
                     <div class="authstack-passkey__actions">
                         <button class="authstack-passkey__link" type="button" ?disabled=${this._busy} @click=${() => this.handleSendCode()}>
-                            Send a new code
+                            ${message('passkey.send_new_code')}
                         </button>
                         <button class="authstack-passkey__link" type="button" ?disabled=${this._busy} @click=${this.handleChangeEmail}>
-                            Use a different email
+                            ${message('passkey.change_email')}
                         </button>
                     </div>
                 </form>
@@ -272,12 +273,12 @@ export class AuthStackPasskeySignIn extends LitElement
                 aria-busy=${this._busy ? 'true' : 'false'}
                 @click=${this.handleSignIn}>
                 <span class="authstack-sign-in__icon" aria-hidden="true">${PASSKEY_ICON}</span>
-                <span class="authstack-sign-in__label">${this.config.label ?? 'Sign in with a passkey'}</span>
+                <span class="authstack-sign-in__label">${this.config.label ?? message('passkey.sign_in')}</span>
             </button>
             <form class="authstack-passkey" @submit=${this.handleSendCode} novalidate>
                 <div class="authstack-passkey__field">
                     <label class="authstack-passkey__label" for=${this._emailId}>
-                        ${this.config.emailLabel ?? 'Email'}
+                        ${this.config.emailLabel ?? message('passkey.email_label')}
                     </label>
                     <!-- "webauthn" is what lets the browser offer passkeys in this field's autofill. -->
                     <input
@@ -289,14 +290,14 @@ export class AuthStackPasskeySignIn extends LitElement
                         .value=${this._email}
                         @input=${(e: InputEvent) => { this._email = (e.target as HTMLInputElement).value; }}
                         ?disabled=${this._busy}
-                        placeholder=${this.config.placeholder ?? 'you@example.com'} />
+                        placeholder=${this.config.placeholder ?? message('passkey.email_placeholder')} />
                 </div>
                 ${error}
                 <button
                     class="authstack-passkey__submit"
                     type="submit"
                     ?disabled=${this._busy || !this._email.trim()}>
-                    ${this.config.continueLabel ?? 'Continue with email'}
+                    ${this.config.continueLabel ?? message('passkey.continue')}
                 </button>
             </form>
         `;

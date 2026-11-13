@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager } from '../auth-manager.js';
+import { message } from '../messages.js';
 import type { PrfOutputHandler } from '../prf.js';
 import { passkeysSupported } from '../webauthn.js';
 import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
@@ -16,7 +17,8 @@ import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
 @customElement('authstack-passkey-register')
 export class AuthStackPasskeyRegister extends LitElement
 {
-    @property() accessor label = 'Add a passkey';
+    // Left unset, the button says what `passkey_register.label` says (`configure({ messages })`).
+    @property() accessor label: string | undefined;
     @property({ attribute: false }) accessor onPrfOutput: PrfOutputHandler | undefined;
     @state() private accessor _status: 'idle' | 'busy' | 'added' = 'idle';
     @state() private accessor _error: string | null = null;
@@ -51,7 +53,7 @@ export class AuthStackPasskeyRegister extends LitElement
         {
             return html`
                 <p class="authstack-passkey-register__added" role="status">
-                    Passkey added. Next time, sign in with it.
+                    ${message('passkey_register.added')}
                 </p>
             `;
         }
@@ -68,7 +70,7 @@ export class AuthStackPasskeyRegister extends LitElement
                     ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>`
                     : html`<span class="authstack-sign-in__icon" aria-hidden="true">${PASSKEY_ICON}</span>`
                 }
-                <span class="authstack-sign-in__label">${this.label}</span>
+                <span class="authstack-sign-in__label">${this.label ?? message('passkey_register.label')}</span>
             </button>
             ${this._error ? html`<div class="authstack-passkey__error" role="alert">${this._error}</div>` : nothing}
         `;

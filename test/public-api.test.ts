@@ -58,6 +58,40 @@ describe('the browser build and the ESM exports', () =>
     });
 });
 
+describe('the messages option', () =>
+{
+    // The wording of the components is one option of configure(), so it reaches an app through the
+    // main import and the browser build alike, and no function of its own joins the API.
+    const messages = { link_expired: 'Dieser Anmeldelink ist abgelaufen.', 'callback.back': 'Zurück zur Anmeldung' };
+    const config = {
+        baseUrl: '/authstack',
+        redirects: { signedIn: '/', register: '/register', registered: '/' },
+        signInItems: [],
+        messages,
+    };
+
+    it('is taken by configure() of the main import and kept on the configuration', () =>
+    {
+        esm.configure(config);
+
+        expect(esm.getConfig()?.messages).toEqual(messages);
+    });
+
+    it('is taken by configure() of window.AuthStack too', () =>
+    {
+        (browserGlobal.configure as typeof esm.configure)(config);
+
+        expect((browserGlobal.getConfig as typeof esm.getConfig)()?.messages).toEqual(messages);
+    });
+
+    it('adds no function to the API: the names are the ones the docs list', () =>
+    {
+        expect(apiNames).not.toContain('message');
+        expect(apiNames).not.toContain('setMessages');
+        expect(apiNames).not.toContain('messages');
+    });
+});
+
 describe('the components', () =>
 {
     it('are not exported by the main import', () =>

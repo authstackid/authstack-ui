@@ -1,6 +1,7 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { getConfig } from '../config.js';
+import { message } from '../messages.js';
 import { AUTHSTACK_MARK } from './brand-mark.js';
 
 // A self-contained, self-styled button, unlike <authstack-sign-in> and friends: this is a
@@ -70,7 +71,8 @@ export class AuthStackAdminOpen extends LitElement
 {
     static override styles = styles;
 
-    @property({ type: String }) accessor label = 'AuthStack Admin';
+    // Left unset, the button says what `admin_open.label` says (`configure({ messages })`).
+    @property({ type: String }) accessor label: string | undefined;
 
     override render()
     {
@@ -80,7 +82,7 @@ export class AuthStackAdminOpen extends LitElement
         return html`
             <a class="btn" href="${config.baseUrl}/admin" target="_blank" rel="noopener noreferrer">
                 <span class="icon">${AUTHSTACK_MARK}</span>
-                <span class="label">${this.label}</span>
+                <span class="label">${this.label ?? message('admin_open.label')}</span>
             </a>
         `;
     }
