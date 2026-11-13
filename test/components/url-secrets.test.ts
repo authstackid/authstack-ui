@@ -174,6 +174,19 @@ describe('a secret in the URL fragment', () =>
                 .to.equal('This account has been locked. Contact support for help.');
             expect(authManager.isAuthenticated).to.equal(false);
         });
+
+        it('says a link the backend no longer takes expired or was used, with no retry', async () =>
+        {
+            stubBackend(() => Response.json({ error: 'link_expired', message: 'The link was spent, has expired, or is unknown.' }, { status: 404 }));
+            setFragment('token=spent-link');
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await waitUntil(() => el.querySelector('.authstack-callback--failed'));
+
+            expect(el.querySelector('.authstack-callback__message')?.textContent?.trim())
+                .to.equal('This sign-in link has expired or was already used. Please request a new one.');
+            expect(el.querySelector('.authstack-callback__provider--retry')).to.not.exist;
+        });
     });
 
     describe('<authstack-register>', () =>

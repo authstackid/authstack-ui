@@ -140,6 +140,30 @@ describe('<authstack-callback>', () =>
             expect(el.querySelector('[data-provider="magic-link"]')).to.not.exist;
         });
 
+        it('does not offer passkey, which needs a form of its own too', async () =>
+        {
+            // No label, as a passkey item often has: offered here, it would be an empty button that
+            // starts an OAuth sign-in with a provider that is not one.
+            configure({
+                baseUrl: 'https://api.example.com/authstack',
+                mode: 'spa',
+                redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard', signedOut: '/sign-in' },
+                signInItems: [
+                    { id: 'google', label: 'Continue with Google' },
+                    { id: 'passkey' },
+                    { id: 'github', label: 'Continue with GitHub' },
+                ],
+            });
+            setParams({ error: 'email_unverified', provider: 'github' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
+                .map(n => n.getAttribute('data-provider'));
+            expect(offered).to.deep.equal(['google']);
+        });
+
         it('offers no retry when the person can do nothing about it', async () =>
         {
             setParams({ error: 'email_unverified', provider: 'github' });
