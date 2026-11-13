@@ -47,7 +47,7 @@ describe('<authstack-admin-open>', () =>
             const el = await fixture<AuthStackAdminOpen>(html`<authstack-admin-open></authstack-admin-open>`);
             await elementUpdated(el);
 
-            expect(el.shadowRoot!.querySelector('.label')?.textContent?.trim()).to.equal('AuthStack Admin, broken on purpose');
+            expect(el.shadowRoot!.querySelector('.label')?.textContent?.trim()).to.equal('AuthStack Admin');
         });
 
         it('takes a custom label', async () =>
