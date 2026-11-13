@@ -12,7 +12,8 @@ import { takeUrlParam, withFragmentParam } from '../url-param.js';
 const TRY_AGAIN = 'Sign-in could not be completed. Please try again.';
 
 /**
- * Wording for a failed sign-in, keyed by the code the backend puts on the callback URL.
+ * Wording for a failed sign-in, keyed by the code the backend puts on the callback URL, or answers a
+ * magic link's token with.
  *
  * The backend deliberately sends no message text — free text in a query string that this page then
  * renders would let anyone put their own words on the application's own domain, and a sign-in
@@ -44,6 +45,9 @@ const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
     // that provider included.
     provider_denied:
         'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
+    // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
+    link_expired:
+        'This sign-in link has expired or was already used. Please request a new one.',
 
     // The account exists and the identity is proven, but an admin has locked it. Retrying does
     // not help — this reads like a refusal, not a broken flow.
@@ -57,6 +61,17 @@ const REFUSAL_CODES = new Set<string>(['email_unverified', 'email_unverified_act
 
 /** What the callback needs of the configuration, which `handleCallback` has checked is there. */
 type CallbackConfig = NonNullable<ReturnType<typeof getConfig>>;
+
+type SignInItem = CallbackConfig['signInItems'][number];
+
+/**
+ * An OAuth provider, which a button here can start. Dividers are layout hints, and the magic-link and
+ * passkey items each need a form this screen does not host: the way back to sign-in covers them.
+ */
+function isOAuthProvider(item: SignInItem): item is ProviderConfig
+{
+    return !('type' in item) && item.id !== 'magic-link' && item.id !== 'passkey';
+}
 
 // Any code a newer backend adds still reaches a sensible screen rather than a blank one.
 const UNKNOWN_FAILURE = TRY_AGAIN;
@@ -207,18 +222,14 @@ export class AuthStackCallback extends LitElement
             ? 'authstack-callback--refused'
             : 'authstack-callback--failed';
 
-        // Dividers are layout hints, and magic-link needs a form this screen does not host — the
-        // way back to sign-in covers it.
         // The provider that failed is left out, except after a cancel: the person may well want it.
+        const oauthProviders = config.signInItems.filter(isOAuthProvider);
         const offersFailedProvider = this._failureCode === 'provider_denied';
-        const providers = config.signInItems.filter((item): item is ProviderConfig =>
-            !('type' in item) && item.id !== 'magic-link'
-            && (offersFailedProvider || item.id !== this._failedProvider));
+        const providers = oauthProviders.filter(p => offersFailedProvider || p.id !== this._failedProvider);
 
         const retryable = this._failureCode === 'email_unverified_action_required';
         const refused = retryable
-            ? config.signInItems.find((item): item is ProviderConfig =>
-                !('type' in item) && item.id === this._failedProvider)
+            ? oauthProviders.find(p => p.id === this._failedProvider)
             : undefined;
 
         // These buttons carry authstack-sign-in__btn as well as their own hook: they start the same
