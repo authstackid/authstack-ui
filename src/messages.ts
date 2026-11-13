@@ -1,0 +1,177 @@
+/**
+ * Every piece of text the components write themselves, in English, by key. `configure({ messages })`
+ * replaces any of them, so an app can speak another language or another tone without a fork.
+ *
+ * Two kinds of key share the one map. A key without a dot is a code, the wording for a failure:
+ * the backend's error codes, and the outcomes the browser reports for a passkey. Any other text has
+ * a key of its own, `<component>.<what>`; a dot never appears in a code, so the two cannot meet.
+ *
+ * A `{name}` in a text stands for a value only the component has, such as the email address a code
+ * was sent to. Texts are plain text, never HTML.
+ */
+export const DEFAULT_MESSAGES = {
+    // ── A failed sign-in, by the code on the callback URL (<authstack-callback>) ──
+
+    // The identity could not be proven. Nothing is wrong technically, and retrying the same
+    // provider refuses again.
+    email_unverified: 'Seems we are not able to verify your email. Try a different provider or email identity.',
+    email_unverified_action_required:
+        'We could not confirm a verified email address on that account. '
+        + 'Add and verify a primary email address there, then try again — or use a different provider.',
+
+    // The flow itself broke. Starting over is the right move, and usually works.
+    token_invalid: 'This sign-in link has expired. Please start again.',
+    state_replayed: 'This sign-in link has already been used. Please start again.',
+    csrf_missing: 'We could not confirm this sign-in started in this browser. Please start again.',
+    csrf_invalid: 'We could not confirm this sign-in started in this browser. Please start again.',
+    provider_unknown: 'That sign-in option is no longer available. Please choose another.',
+    provider_error: 'Sign-in could not be completed. Please try again.',
+    // The person cancelled at the provider, or the provider refused. Every option is offered again,
+    // that provider included.
+    provider_denied: 'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
+    // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
+    link_expired: 'This sign-in link has expired or was already used. Please request a new one.',
+
+    // ── A failed passkey step, by PasskeyError's code (the passkey components) ──
+
+    // Also the magic-link form's wording for an address the backend refused.
+    invalid_email: 'Enter a valid email address.',
+    rate_limited: 'Too many codes for this address. Try again later.',
+    code_invalid: 'That code is wrong or has expired. Check it, or send a new one.',
+    challenge_invalid: 'That took too long. Please try again.',
+    passkey_invalid: 'That passkey could not be verified. Please try again.',
+    passkey_unknown: 'That passkey is not registered here. Sign in another way, then add a new one.',
+    registration_conflict: 'Something changed while you were signing up. Please start again.',
+    sign_in_required: 'Sign in first.',
+    passkey_not_found: 'That passkey was already removed.',
+    invalid_name: 'Use 1 to 64 characters for the name.',
+    already_registered: 'This device already has a passkey for your account.',
+    not_supported: 'This browser cannot use passkeys.',
+    security: 'Passkeys are not available on this address.',
+    request_pending: 'Another passkey prompt is already open. Close it, then try again.',
+    prf_unavailable: 'This passkey cannot unlock here on this device.',
+    wrong_passkey: 'That is not the passkey this page was signed in with. Use the same one, or sign in again.',
+
+    // Both the callback and the passkey components use this code. The account exists and the identity
+    // is proven, but an admin has locked it. Retrying does not help: it reads like a refusal.
+    user_locked: 'This account has been locked. Contact support for help.',
+
+    // ── <authstack-callback> ──
+    'callback.pending': 'Completing sign in…',
+    // Any code this version has no wording for, so a code a newer backend adds still reaches a
+    // sensible screen rather than a blank one.
+    'callback.failed': 'Sign-in could not be completed. Please try again.',
+    'callback.try_again': 'Try {provider} again',
+    'callback.back': 'Back to sign in',
+    'callback.no_token': 'No authentication nonce or link token found in URL.',
+    'callback.error': 'Authentication failed. Please try again.',
+
+    // ── <authstack-sign-in> ──
+    'sign_in.signing_in': 'Signing in…',
+    'magic_link.label': 'Email',
+    'magic_link.placeholder': 'you@example.com',
+    'magic_link.submit': 'Send sign-in link',
+    // The magic link's send limit has its own wording: `rate_limited` is about the passkey's codes.
+    'magic_link.rate_limited': 'Too many sign-in links for this address. Try again later.',
+    'magic_link.failed': 'Something went wrong. Please try again.',
+    'magic_link.sent_title': 'Check your inbox',
+    'magic_link.sent_body': 'We sent a sign-in link to {email}.',
+    'magic_link.send_again': 'Send again',
+
+    // ── <authstack-register> ──
+    'register.loading': 'Loading…',
+    'register.back': 'Back to sign in',
+    'register.email_label': 'Email',
+    'register.name_label': 'Display name',
+    'register.submit': 'Create account',
+    'register.failed': 'Registration failed. Please try again.',
+    'register.expired': 'Registration link has expired. Please sign in again.',
+    'register.not_found': 'Registration state not found or expired.',
+    'register.refreshed': 'Registration page was refreshed. Please sign in again to continue.',
+
+    // ── <authstack-passkey-sign-in> ──
+    'passkey.sign_in': 'Sign in with a passkey',
+    'passkey.email_label': 'Email',
+    'passkey.email_placeholder': 'you@example.com',
+    'passkey.continue': 'Continue with email',
+    'passkey.code_sent': 'We sent a 6-digit code to {email}. Enter it to create a passkey on this device.',
+    'passkey.code_label': 'Code',
+    'passkey.create': 'Create passkey',
+    'passkey.send_new_code': 'Send a new code',
+    'passkey.change_email': 'Use a different email',
+    // Any code the list above has no wording for, and any failure that is not a PasskeyError.
+    'passkey.failed': 'Something went wrong. Please try again.',
+
+    // ── <authstack-passkey-register> ──
+    'passkey_register.label': 'Add a passkey',
+    'passkey_register.added': 'Passkey added. Next time, sign in with it.',
+
+    // ── <authstack-device-manager> ──
+    'device_manager.default_name': 'Passkey',
+    'device_manager.list_label': 'Your passkeys',
+    'device_manager.loading': 'Loading your passkeys…',
+    'device_manager.empty': 'You have no passkeys yet.',
+    'device_manager.meta': 'Added {added} · Last used {lastUsed}',
+    'device_manager.rename': 'Rename',
+    'device_manager.rename_label': 'Rename {name}',
+    'device_manager.remove': 'Remove',
+    'device_manager.remove_label': 'Remove {name}',
+    'device_manager.name_label': 'Name for this passkey',
+    'device_manager.name_placeholder': 'For example, Work laptop',
+    'device_manager.save': 'Save',
+    'device_manager.cancel': 'Cancel',
+    'device_manager.confirm_label': 'Confirm removing this passkey',
+    'device_manager.confirm_warning': 'Remove it? Every device it signed in is signed out.',
+    'device_manager.keep': 'Keep',
+    'device_manager.renamed': 'Renamed to {name}.',
+    'device_manager.removed': 'Removed {name}.',
+
+    // ── The auth manager's errors (the callback's error state, <authstack-register>) ──
+    // What it says of a step the backend refused with no message of its own, such as a proxy's 502, or
+    // answered with something that is no sign-in. A message the backend does send is shown as the backend
+    // worded it, and is no key. `{status}` is the HTTP status.
+    'server.incomplete': 'The server did not complete the sign-in.',
+    'server.exchange_failed': 'Exchange failed ({status})',
+    'server.link_failed': 'Sign-in failed ({status})',
+    'server.registration_failed': 'Registration failed ({status})',
+
+    // ── <authstack-admin-open> ──
+    // The button only. The admin pages it opens stay English.
+    'admin_open.label': 'AuthStack Admin',
+} satisfies Record<string, string>;
+
+/** A key of the `messages` option: a failure code, or `<component>.<what>`. */
+export type MessageKey = keyof typeof DEFAULT_MESSAGES;
+
+/** The `messages` option of `configure()`: the wording to use in place of the English, by key. A key left out keeps its English. */
+export type Messages = Partial<Record<MessageKey, string>>;
+
+// The app's wording, from configure(). This module imports nothing, so the auth manager, which
+// configure() imports, can word the errors it throws too without an import cycle.
+let _custom: Messages = {};
+
+/** Sets the app's wording, from `configure({ messages })`. Called with nothing, it goes back to the English. */
+export function setMessages(messages: Messages | undefined): void
+{
+    _custom = messages ?? {};
+}
+
+/**
+ * The text for `key`: the app's own from `configure({ messages })`, or the English when the app gave
+ * none. `values` fill the `{name}` placeholders. They go in as plain text, and are not read for
+ * placeholders themselves, so an email address that holds braces stays as it is.
+ */
+export function message(key: MessageKey, values?: Readonly<Record<string, string>>): string
+{
+    const custom = _custom[key];
+    const template = typeof custom === 'string' ? custom : DEFAULT_MESSAGES[key];
+    return values ? fillIn(template, values) : template;
+}
+
+// A placeholder the values don't name is left as written, so a translation's typo shows on the screen
+// instead of an empty gap. hasOwnProperty, not `in`: `{toString}` is not a value.
+function fillIn(template: string, values: Readonly<Record<string, string>>): string
+{
+    return template.replace(/\{(\w+)\}/g, (placeholder: string, name: string) =>
+        Object.prototype.hasOwnProperty.call(values, name) ? values[name] : placeholder);
+}

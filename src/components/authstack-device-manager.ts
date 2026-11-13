@@ -2,6 +2,7 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { authManager, PasskeyError, type PasskeyDevice } from '../auth-manager.js';
+import { message } from '../messages.js';
 import { passkeyFailureMessage } from './passkey-ui.js';
 
 const MAX_NAME_LENGTH = 64;
@@ -166,7 +167,7 @@ export class AuthStackDeviceManager extends LitElement
         {
             const renamed = await authManager.renamePasskey(device.credentialId, name);
             this._devices = this._devices?.map(d => d.credentialId === renamed.credentialId ? renamed : d) ?? null;
-            this._status = `Renamed to ${AuthStackDeviceManager.label(renamed)}.`;
+            this._status = message('device_manager.renamed', { name: AuthStackDeviceManager.label(renamed) });
             this.endRename(device);
         }
         catch (err)
@@ -197,7 +198,7 @@ export class AuthStackDeviceManager extends LitElement
         {
             await authManager.removePasskey(device.credentialId);
             this._devices = this._devices?.filter(d => d.credentialId !== device.credentialId) ?? null;
-            this._status = `Removed ${AuthStackDeviceManager.label(device)}.`;
+            this._status = message('device_manager.removed', { name: AuthStackDeviceManager.label(device) });
             this._focus = 'list';
             this._confirming = null;
             this.dispatchEvent(new CustomEvent('authstack-passkey-removed', {
@@ -232,7 +233,7 @@ export class AuthStackDeviceManager extends LitElement
 
     private static label(device: PasskeyDevice): string
     {
-        return device.name || 'Passkey';
+        return device.name || message('device_manager.default_name');
     }
 
     private static date(iso: string): string
@@ -251,14 +252,14 @@ export class AuthStackDeviceManager extends LitElement
                     type="text"
                     data-action="draft"
                     maxlength=${MAX_NAME_LENGTH}
-                    aria-label="Name for this passkey"
-                    placeholder="For example, Work laptop"
+                    aria-label=${message('device_manager.name_label')}
+                    placeholder=${message('device_manager.name_placeholder')}
                     .value=${this._draft}
                     ?disabled=${busy}>
                 <button class="authstack-device-manager__btn authstack-device-manager__btn--primary" type="button"
-                    data-action="save" ?disabled=${busy}>Save</button>
+                    data-action="save" ?disabled=${busy}>${message('device_manager.save')}</button>
                 <button class="authstack-device-manager__btn" type="button"
-                    data-action="cancel" ?disabled=${busy}>Cancel</button>
+                    data-action="cancel" ?disabled=${busy}>${message('device_manager.cancel')}</button>
             </div>
         `;
     }
@@ -267,14 +268,14 @@ export class AuthStackDeviceManager extends LitElement
     {
         const busy = this._busy === device.credentialId;
         return html`
-            <div class="authstack-device-manager__confirm" role="group" aria-label="Confirm removing this passkey">
+            <div class="authstack-device-manager__confirm" role="group" aria-label=${message('device_manager.confirm_label')}>
                 <span class="authstack-device-manager__warning">
-                    Remove it? Every device it signed in is signed out.
+                    ${message('device_manager.confirm_warning')}
                 </span>
                 <button class="authstack-device-manager__btn authstack-device-manager__btn--danger" type="button"
-                    data-action="confirm" ?disabled=${busy}>Remove</button>
+                    data-action="confirm" ?disabled=${busy}>${message('device_manager.remove')}</button>
                 <button class="authstack-device-manager__btn" type="button"
-                    data-action="keep" ?data-focus=${this._focus === `keep:${device.credentialId}`} ?disabled=${busy}>Keep</button>
+                    data-action="keep" ?data-focus=${this._focus === `keep:${device.credentialId}`} ?disabled=${busy}>${message('device_manager.keep')}</button>
             </div>
         `;
     }
@@ -286,10 +287,10 @@ export class AuthStackDeviceManager extends LitElement
             <div class="authstack-device-manager__actions">
                 <button class="authstack-device-manager__btn" type="button"
                     data-action="rename" ?data-focus=${this._focus === `rename:${device.credentialId}`}
-                    aria-label=${`Rename ${name}`}>Rename</button>
+                    aria-label=${message('device_manager.rename_label', { name })}>${message('device_manager.rename')}</button>
                 <button class="authstack-device-manager__btn" type="button"
                     data-action="remove" ?data-focus=${this._focus === `remove:${device.credentialId}`}
-                    aria-label=${`Remove ${name}`}>Remove</button>
+                    aria-label=${message('device_manager.remove_label', { name })}>${message('device_manager.remove')}</button>
             </div>
         `;
     }
@@ -301,7 +302,10 @@ export class AuthStackDeviceManager extends LitElement
                 <div class="authstack-device-manager__info">
                     <span class="authstack-device-manager__name">${AuthStackDeviceManager.label(device)}</span>
                     <span class="authstack-device-manager__meta">
-                        Added ${AuthStackDeviceManager.date(device.createdAt)} · Last used ${AuthStackDeviceManager.date(device.lastUsedAt)}
+                        ${message('device_manager.meta', {
+                            added:    AuthStackDeviceManager.date(device.createdAt),
+                            lastUsed: AuthStackDeviceManager.date(device.lastUsedAt),
+                        })}
                     </span>
                 </div>
                 ${this._renaming === device.credentialId
@@ -321,11 +325,11 @@ export class AuthStackDeviceManager extends LitElement
             ${this._error ? html`<div class="authstack-passkey__error" role="alert">${this._error}</div>` : nothing}
             <div class="authstack-device-manager__status" role="status">${this._status ?? nothing}</div>
             ${devices === null
-                ? this._error ? nothing : html`<p class="authstack-device-manager__loading" role="status">Loading your passkeys…</p>`
+                ? this._error ? nothing : html`<p class="authstack-device-manager__loading" role="status">${message('device_manager.loading')}</p>`
                 : devices.length === 0
-                    ? html`<p class="authstack-device-manager__empty" tabindex="-1" ?data-focus=${this._focus === 'list'}>You have no passkeys yet.</p>`
+                    ? html`<p class="authstack-device-manager__empty" tabindex="-1" ?data-focus=${this._focus === 'list'}>${message('device_manager.empty')}</p>`
                     : html`
-                        <ul class="authstack-device-manager__list" aria-label="Your passkeys" tabindex="-1"
+                        <ul class="authstack-device-manager__list" aria-label=${message('device_manager.list_label')} tabindex="-1"
                             ?data-focus=${this._focus === 'list'}
                             @click=${this.handleClick} @keydown=${this.handleKeydown} @input=${this.handleInput}>
                             ${repeat(devices, d => d.credentialId, d => this.renderDevice(d))}

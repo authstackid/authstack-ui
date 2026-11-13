@@ -2,6 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
 import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore } from '../config.js';
+import { message } from '../messages.js';
 import { navigate } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
@@ -92,7 +93,7 @@ export class AuthStackRegister extends LitElement
         catch (err)
         {
             this._status = 'error';
-            this._error = err instanceof Error ? err.message : 'Registration link has expired. Please sign in again.';
+            this._error = err instanceof Error ? err.message : message('register.expired');
         }
     }
 
@@ -120,7 +121,7 @@ export class AuthStackRegister extends LitElement
         catch (err)
         {
             this._status = 'ready';
-            this._error = err instanceof Error ? err.message : 'Registration failed. Please try again.';
+            this._error = err instanceof Error ? err.message : message('register.failed');
         }
     }
 
@@ -130,7 +131,7 @@ export class AuthStackRegister extends LitElement
         {
             return html`
                 <div class="authstack-register authstack-register--loading" aria-live="polite" aria-busy="true">
-                    <span>Loading…</span>
+                    <span>${message('register.loading')}</span>
                 </div>
             `;
         }
@@ -140,7 +141,7 @@ export class AuthStackRegister extends LitElement
             return html`
                 <div class="authstack-register authstack-register--error" role="alert">
                     <span>${this._error}</span>
-                    <a class="authstack-register__back" href=${getConfig()?.redirects.signedOut ?? '/'}>Back to sign in</a>
+                    <a class="authstack-register__back" href=${getConfig()?.redirects.signedOut ?? '/'}>${message('register.back')}</a>
                 </div>
             `;
         }
@@ -149,9 +150,9 @@ export class AuthStackRegister extends LitElement
 
         // Resolve labels from registerItems config, falling back to the built-in defaults
         const items      = getConfig()?.registerItems;
-        const labelEmail  = items?.find(i => i.id === 'email' )?.label ?? 'Email';
-        const labelName   = items?.find(i => i.id === 'name'  )?.label ?? 'Display name';
-        const labelSubmit = items?.find(i => i.id === 'submit')?.label ?? 'Create account';
+        const labelEmail  = items?.find(i => i.id === 'email' )?.label ?? message('register.email_label');
+        const labelName   = items?.find(i => i.id === 'name'  )?.label ?? message('register.name_label');
+        const labelSubmit = items?.find(i => i.id === 'submit')?.label ?? message('register.submit');
 
         return html`
             <form class="authstack-register" @submit=${this.handleSubmit} novalidate>

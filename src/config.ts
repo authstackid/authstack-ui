@@ -1,4 +1,5 @@
 import { authManager } from './auth-manager.js';
+import { setMessages, type Messages } from './messages.js';
 import { navigate } from './navigate.js';
 import type { PrfOutputHandler } from './prf.js';
 import { stopWatchingResume, watchResume } from './resume.js';
@@ -56,6 +57,11 @@ export interface AuthStackConfig {
     };
     signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | PasskeyConfig)[];
     registerItems?: RegisterItemConfig[];
+    // The wording of the components, by key, in place of the English: one flat map of failure codes
+    // (`link_expired`) and `<component>.<what>` keys (`callback.back`). A key left out keeps its
+    // English, and a label set on an item above wins over its key. Read when a component renders, so
+    // it belongs in the configure() call at start-up.
+    messages?: Messages;
     // Check the session when the app comes back to the foreground, for apps that should lock when
     // the user leaves. An expired session opens the passkey prompt for a passkey user and the
     // signedOut page for everyone else. How long a session lasts is the backend's
@@ -70,8 +76,9 @@ let _config: ResolvedConfig | null = null;
 /**
  * Sets up the components and `authManager`. Call it once when the app starts.
  *
- * @throws {TypeError} When `baseUrl` is missing or not a string. A plain JS or UMD caller gets no
- *   compile error for a misspelled or renamed setting, so the message names it.
+ * @throws {TypeError} When `baseUrl` is missing or not a string, or `messages` is not a flat map of
+ *   strings. A plain JS or UMD caller gets no compile error for a misspelled or renamed setting, so
+ *   the message names it.
  */
 export function configure(config: AuthStackConfig): void
 {
@@ -79,6 +86,7 @@ export function configure(config: AuthStackConfig): void
     {
         throw new TypeError('AuthStack.configure: baseUrl is required. Give the route prefix the backend maps its AuthStack endpoints to, such as { baseUrl: "/authstack" }.');
     }
+    checkMessages(config.messages);
 
     _config = {
         ...config,
@@ -86,9 +94,31 @@ export function configure(config: AuthStackConfig): void
         mode: config.mode ?? 'spa',
     };
     authManager.configure({ baseUrl: _config.baseUrl });
+    setMessages(config.messages);
 
     if (config.reauthOnResume) watchResume(showSignInScreen, unlockPrfHandler(config));
     else stopWatchingResume();
+}
+
+// Keys are flat (`'callback.back'`), and a nested object, which most wording files use, would be read
+// as no wording at all and leave the English in place without a word. So a plain JS or UMD caller
+// who nests gets told here.
+function checkMessages(messages: unknown): void
+{
+    if (messages === undefined) return;
+
+    if (typeof messages !== 'object' || messages === null || Array.isArray(messages))
+    {
+        throw new TypeError('AuthStack.configure: messages must be an object of wording by key, such as { link_expired: "This link has expired." }.');
+    }
+
+    for (const [key, value] of Object.entries(messages))
+    {
+        if (value !== undefined && typeof value !== 'string')
+        {
+            throw new TypeError(`AuthStack.configure: messages.${key} must be a string. The keys are flat, such as "callback.back", not nested objects.`);
+        }
+    }
 }
 
 // The unlock is a passkey sign-in like the one on the page, so the handler the passkey item has for

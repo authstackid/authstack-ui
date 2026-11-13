@@ -3,57 +3,35 @@ import { customElement, state } from 'lit/decorators.js';
 import { authManager, MagicLinkError } from '../auth-manager.js';
 import { getConfig, type ProviderConfig } from '../config.js';
 import type { ErrorCode } from '../contract.js';
+import { message, type MessageKey } from '../messages.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { navigate } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { takeUrlParam, withFragmentParam } from '../url-param.js';
 
-// The neutral wording: a broken flow worth retrying, and any code this version doesn't know.
-const TRY_AGAIN = 'Sign-in could not be completed. Please try again.';
-
 /**
- * Wording for a failed sign-in, keyed by the code the backend puts on the callback URL, or answers a
- * magic link's token with.
+ * The codes this screen has wording for, which the backend puts on the callback URL or answers a magic
+ * link's token with. The wording is the code's own message (`messages.ts`), so an app replaces it in
+ * `configure({ messages })` under the code, such as `link_expired`.
  *
  * The backend deliberately sends no message text — free text in a query string that this page then
  * renders would let anyone put their own words on the application's own domain, and a sign-in
  * failure screen is where that would be most convincing. So the code carries the meaning and the
  * copy lives here. `spec/openapi.yaml` in the authstack repo holds the canonical wording for both sides.
  */
-const FAILURE_COPY: Partial<Record<ErrorCode, string>> = {
-    // The identity could not be proven. Nothing is wrong technically, and retrying the same
-    // provider refuses again.
-    email_unverified:
-        'Seems we are not able to verify your email. Try a different provider or email identity.',
-    email_unverified_action_required:
-        'We could not confirm a verified email address on that account. '
-        + 'Add and verify a primary email address there, then try again — or use a different provider.',
-
-    // The flow itself broke. Starting over is the right move, and usually works.
-    token_invalid:
-        'This sign-in link has expired. Please start again.',
-    state_replayed:
-        'This sign-in link has already been used. Please start again.',
-    csrf_missing:
-        'We could not confirm this sign-in started in this browser. Please start again.',
-    csrf_invalid:
-        'We could not confirm this sign-in started in this browser. Please start again.',
-    provider_unknown:
-        'That sign-in option is no longer available. Please choose another.',
-    provider_error: TRY_AGAIN,
-    // The person cancelled at the provider, or the provider refused. Every option is offered again,
-    // that provider included.
-    provider_denied:
-        'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
-    // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
-    link_expired:
-        'This sign-in link has expired or was already used. Please request a new one.',
-
-    // The account exists and the identity is proven, but an admin has locked it. Retrying does
-    // not help — this reads like a refusal, not a broken flow.
-    user_locked:
-        'This account has been locked. Contact support for help.',
-};
+const FAILURE_CODES = [
+    'email_unverified',
+    'email_unverified_action_required',
+    'token_invalid',
+    'state_replayed',
+    'csrf_missing',
+    'csrf_invalid',
+    'provider_unknown',
+    'provider_error',
+    'provider_denied',
+    'link_expired',
+    'user_locked',
+] as const satisfies readonly (ErrorCode & MessageKey)[];
 
 /** Codes where the identity was refused rather than the flow breaking. They read differently and
  *  hosts style them differently, so they carry their own modifier class. */
@@ -72,9 +50,6 @@ function isOAuthProvider(item: SignInItem): item is ProviderConfig
 {
     return !('type' in item) && item.id !== 'magic-link' && item.id !== 'passkey';
 }
-
-// Any code a newer backend adds still reaches a sensible screen rather than a blank one.
-const UNKNOWN_FAILURE = TRY_AGAIN;
 
 @customElement('authstack-callback')
 export class AuthStackCallback extends LitElement
@@ -111,6 +86,7 @@ export class AuthStackCallback extends LitElement
         const config = getConfig();
         if (!config)
         {
+            // English on purpose: the wording comes from configure(), which has not run.
             this._status = 'error';
             this._error = 'AuthStack.configure() has not been called.';
             return;
@@ -150,7 +126,7 @@ export class AuthStackCallback extends LitElement
             else
             {
                 this._status = 'error';
-                this._error = 'No authentication nonce or link token found in URL.';
+                this._error = message('callback.no_token');
             }
         }
         catch (err)
@@ -166,7 +142,7 @@ export class AuthStackCallback extends LitElement
             this._status = 'error';
             this._error = err instanceof Error
                 ? err.message
-                : 'Authentication failed. Please try again.';
+                : message('callback.error');
         }
     }
 
@@ -216,7 +192,8 @@ export class AuthStackCallback extends LitElement
     private renderFailure(): TemplateResult
     {
         const config = getConfig()!;
-        const message = (this._failureCode && FAILURE_COPY[this._failureCode as ErrorCode]) ?? UNKNOWN_FAILURE;
+        // A code this version has no wording for still reaches a sensible screen rather than a blank one.
+        const wording = message(FAILURE_CODES.find(known => known === this._failureCode) ?? 'callback.failed');
         // A refusal and a broken flow read differently, so hosts get separate hooks for them.
         const modifier = this._failureCode && REFUSAL_CODES.has(this._failureCode)
             ? 'authstack-callback--refused'
@@ -246,9 +223,9 @@ export class AuthStackCallback extends LitElement
 
         return html`
             <div class="authstack-callback ${modifier}" role="alert">
-                <p class="authstack-callback__message">${message}</p>
+                <p class="authstack-callback__message">${wording}</p>
                 ${refused
-                    ? providerButton(refused, `Try ${refused.label} again`, 'authstack-callback__provider--retry')
+                    ? providerButton(refused, message('callback.try_again', { provider: refused.label }), 'authstack-callback__provider--retry')
                     : nothing
                 }
                 ${providers.length > 0
@@ -260,7 +237,7 @@ export class AuthStackCallback extends LitElement
                     : nothing
                 }
                 <a class="authstack-callback__back" href=${config.redirects.signedOut ?? '/'}>
-                    Back to sign in
+                    ${message('callback.back')}
                 </a>
             </div>
         `;
@@ -272,7 +249,7 @@ export class AuthStackCallback extends LitElement
         {
             return html`
                 <div class="authstack-callback authstack-callback--pending" aria-live="polite" aria-busy="true">
-                    <span>Completing sign in…</span>
+                    <span>${message('callback.pending')}</span>
                 </div>
             `;
         }

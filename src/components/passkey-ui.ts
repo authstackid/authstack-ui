@@ -1,40 +1,42 @@
 import { html } from 'lit';
 import { PasskeyError } from '../auth-manager.js';
+import { message, type MessageKey } from '../messages.js';
 
 /**
- * Wording for a failed passkey step, keyed by PasskeyError's code: the backend's error codes, and
- * the browser outcomes AuthManager names. `spec/openapi.yaml` in the authstack repo lists the
- * backend's.
+ * The codes a failed passkey step has wording for: PasskeyError's code, which is one of the
+ * backend's error codes (`spec/openapi.yaml` in the authstack repo lists them) or a browser outcome
+ * AuthManager names. The wording is the code's own message (`messages.ts`).
  */
-const PASSKEY_COPY: Record<string, string> = {
-    invalid_email:         'Enter a valid email address.',
-    rate_limited:          'Too many codes for this address. Try again later.',
-    code_invalid:          'That code is wrong or has expired. Check it, or send a new one.',
-    challenge_invalid:     'That took too long. Please try again.',
-    passkey_invalid:       'That passkey could not be verified. Please try again.',
-    passkey_unknown:       'That passkey is not registered here. Sign in another way, then add a new one.',
-    registration_conflict: 'Something changed while you were signing up. Please start again.',
-    sign_in_required:      'Sign in first.',
-    passkey_not_found:     'That passkey was already removed.',
-    invalid_name:          'Use 1 to 64 characters for the name.',
-    user_locked:           'This account has been locked. Contact support for help.',
-    already_registered:    'This device already has a passkey for your account.',
-    not_supported:         'This browser cannot use passkeys.',
-    security:              'Passkeys are not available on this address.',
-    request_pending:       'Another passkey prompt is already open. Close it, then try again.',
-    prf_unavailable:       'This passkey cannot unlock here on this device.',
-    wrong_passkey:         'That is not the passkey this page was signed in with. Use the same one, or sign in again.',
-};
-
-const UNKNOWN_FAILURE = 'Something went wrong. Please try again.';
+const PASSKEY_CODES: readonly MessageKey[] = [
+    'invalid_email',
+    'rate_limited',
+    'code_invalid',
+    'challenge_invalid',
+    'passkey_invalid',
+    'passkey_unknown',
+    'registration_conflict',
+    'sign_in_required',
+    'passkey_not_found',
+    'invalid_name',
+    'user_locked',
+    'already_registered',
+    'not_supported',
+    'security',
+    'request_pending',
+    'prf_unavailable',
+    'wrong_passkey',
+];
 
 /** The message to show for a failed step, or null when there is nothing to say — a dismissed
  *  prompt is the person's own choice, not an error. */
 export function passkeyFailureMessage(err: unknown): string | null
 {
     if (err instanceof PasskeyError)
-        return err.code === 'cancelled' ? null : PASSKEY_COPY[err.code] ?? UNKNOWN_FAILURE;
-    return UNKNOWN_FAILURE;
+    {
+        if (err.code === 'cancelled') return null;
+        return message(PASSKEY_CODES.find(known => known === err.code) ?? 'passkey.failed');
+    }
+    return message('passkey.failed');
 }
 
 // The passkey mark: a key, drawn in currentColor like the mail icon, since it is AuthStack's own
