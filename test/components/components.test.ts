@@ -300,6 +300,7 @@ describe('<authstack-callback>', () =>
 describe('passkeys', () =>
 {
     const realFetch = window.fetch;
+    const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
     let requests: string[];
 
     // Answers each passkey endpoint the way the backend would; login/begin's challenge only feeds
@@ -338,6 +339,9 @@ describe('passkeys', () =>
 
     beforeEach(() =>
     {
+        // None of these tests is about the autofill, and its background request could still be
+        // settling when the next test starts. passkey-autofill.test.ts covers it.
+        PublicKeyCredential.isConditionalMediationAvailable = async () => false;
         stubBackend();
         configurePasskeys();
     });
@@ -345,6 +349,7 @@ describe('passkeys', () =>
     afterEach(() =>
     {
         window.fetch = realFetch;
+        PublicKeyCredential.isConditionalMediationAvailable = realAvailable;
         restoreUrl();
     });
 

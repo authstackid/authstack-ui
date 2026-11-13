@@ -57,6 +57,7 @@ function credentialWithOutput(): unknown
 describe('passkey PRF output', () =>
 {
     const realFetch = window.fetch;
+    const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
     let received: { output: number[]; credentialId: string } | undefined;
 
     const onPrfOutput: PrfOutputHandler = (output, credentialId) =>
@@ -77,17 +78,13 @@ describe('passkey PRF output', () =>
         }) as typeof window.fetch;
     }
 
-    // The autofill's background request (conditional mediation) never answers, as in a browser
-    // where nobody picked a passkey; it ends when the element aborts it.
     function stubCredentials(): void
     {
         Object.defineProperty(navigator, 'credentials', {
             configurable: true,
             value: {
                 create: async () => credentialWithOutput(),
-                get: (options: CredentialRequestOptions) => options.mediation === 'conditional'
-                    ? new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
-                    : Promise.resolve(credentialWithOutput()),
+                get: async () => credentialWithOutput(),
             },
         });
     }
@@ -106,12 +103,16 @@ describe('passkey PRF output', () =>
     beforeEach(() =>
     {
         received = undefined;
+        // None of these tests is about the autofill, and its background request could still be
+        // settling when the next test starts. passkey-autofill.test.ts covers it.
+        PublicKeyCredential.isConditionalMediationAvailable = async () => false;
         stubCredentials();
     });
 
     afterEach(() =>
     {
         window.fetch = realFetch;
+        PublicKeyCredential.isConditionalMediationAvailable = realAvailable;
         Reflect.deleteProperty(navigator, 'credentials');
     });
 
