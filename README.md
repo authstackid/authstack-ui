@@ -74,6 +74,7 @@ void authManager.refreshTokens().catch(() => {});
 | `redirects` | `signedIn` after a sign-in, unless the sign-in hook chose a destination (a path on your app or a URL on its origin), `register` the route of `<authstack-register>`, `registered` after registration, and `signedOut` after a sign-out or a lost session, `/` by default |
 | `signInItems` | What `<authstack-sign-in>` draws, in order, below |
 | `registerItems` | The labels of `<authstack-register>`: items with `id` `email`, `name` or `submit`, each with a `label` |
+| `messages` | The text of the elements, by key, in place of the English: your own language or tone. See Wording below |
 | `reauthOnResume` | Checks the session each time the page returns to the foreground. A session the backend refuses ends at `redirects.signedOut`, after a passkey prompt when the last sign-in used one, which offers that passkey only |
 
 In development, proxy `/authstack` to the backend. Without it the browser never reaches the API, and the session
@@ -170,6 +171,27 @@ the backend reads.
 The elements render in the light DOM, so your CSS reaches every element inside them, and every class starts with
 `authstack-`: `authstack-sign-in__btn`, `authstack-register__input`, `authstack-callback__message` and so on. They
 ship no CSS.
+
+## Wording
+
+The elements write their text in English. Pass `messages` to `configure()` to use your own language or tone:
+
+```ts
+configure({
+    baseUrl: '/authstack',
+    // …
+    messages: {
+        link_expired: 'Dieser Anmeldelink ist abgelaufen oder wurde schon benutzt.',
+        'callback.back': 'Zurück zur Anmeldung',
+        'magic_link.sent_body': 'Wir haben einen Anmeldelink an {email} geschickt.',
+    },
+});
+```
+
+A key you leave out keeps its English. A key is a failure code such as `link_expired`, or `<element>.<what>` for any
+other text. A `{name}` in a text stands for a value the element knows, such as the address a link was sent to. The
+keys and their English texts are on the
+[components page](https://authstack.id/docs/frontend/components/#change-the-wording) of the docs.
 
 ## Docs
 
