@@ -303,8 +303,7 @@ describe('passkeys', () =>
     const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
     let requests: string[];
 
-    // Answers each passkey endpoint the way the backend would; login/begin's challenge only feeds
-    // the background autofill request, which no test completes.
+    // Answers each path with the answer the test gives for it, and any other with an empty 200.
     function stubBackend(answers: Record<string, { status: number; body: unknown }> = {}): void
     {
         requests = [];
@@ -312,10 +311,7 @@ describe('passkeys', () =>
         {
             const path = String(input).replace('https://api.example.com/authstack', '');
             requests.push(path);
-            const answer = answers[path]
-                ?? (path === '/passkey/login/begin'
-                    ? { status: 200, body: { challengeId: 'ch', options: { challenge: 'AAAA', rpId: 'localhost', allowCredentials: [], userVerification: 'required' } } }
-                    : { status: 200, body: {} });
+            const answer = answers[path] ?? { status: 200, body: {} };
             return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'Content-Type': 'application/json' } });
         }) as typeof window.fetch;
     }
