@@ -138,7 +138,7 @@ A separate license is required for each additional Production App in which the l
 
 A license fee is required per Production App for use of the Software in a production environment (as defined above). Evaluation and testing in non-production environments is permitted without a license for a period not exceeding 30 days.
 
-Upon payment, the licensee receives a perpetual license for the version of AuthStack current at the time of purchase, plus one year of updates, new features, and security patches. Continued access to new versions after the first year requires annual renewal. Cancellation of renewal does not affect the perpetual license for the version already held.
+Upon payment, the licensee receives a license for the term of the subscription, covering every version of AuthStack, and every update, new feature, and security patch, released while the subscription is active. The license does not continue after the subscription ends, and it grants no perpetual right to any version.
 
 License keys issued under this license are valid until 30 days after the end of the subscription term in which they are issued. The subscription renews automatically upon annual payment; after each renewal, new keys are generated from the portal and deployed in place of the previous ones. An expired key reverts to Unregistered Use behavior — all attribution requirements described in the Unregistered Use section above apply. A valid key is required to exercise the license grant in any production environment.
 
@@ -212,7 +212,7 @@ A separate license is required for each additional Production App in which the l
 
 A license fee is required per Production App for use of the Software in a production environment (as defined above). Evaluation and testing in non-production environments is permitted without a license for a period not exceeding 30 days.
 
-Upon payment, the licensee receives a perpetual license for the major version of AuthStack current at the time of purchase, plus access to updates, new features, and security patches within that major version for the duration of the active subscription. Cancellation of renewal does not affect the perpetual license for the major version already held.
+Upon payment, the licensee receives a license for the term of the subscription, covering every version of AuthStack, and every update, new feature, and security patch, released while the subscription is active. The license does not continue after the subscription ends, and it grants no perpetual right to any version, whatever keys remain technically valid.
 
 **License keys.** License keys issued under this license are locked to the major version of AuthStack current at the time of generation and carry no date expiry. While the subscription is active and in good standing, the licensee may generate new keys for the current major version from the portal at any time. When a new major version of AuthStack is released, a new key must be generated from the portal to use that version; keys generated for a prior major version continue to function with that version only. The right to generate new keys requires an active subscription; key generation rights terminate upon subscription lapse.
 
