@@ -79,8 +79,16 @@ export interface PasskeyDevice
     lastUsedAt:   string;
 }
 
-/** `/passkey/devices`: the signed-in user's passkeys, oldest first. */
+/**
+ * `/passkey/devices`: the signed-in user's passkeys, oldest first, with what a browser needs to be
+ * told which of them the backend still holds. A backend from before that sends neither `rpId` nor
+ * `userId`, and the browser is then told nothing.
+ */
 export interface PasskeyDeviceList
 {
     devices: PasskeyDevice[];
+    /** The relying party ID the passkeys are bound to. */
+    rpId?:   string;
+    /** The user handle the passkeys were registered with, base64url. */
+    userId?: string;
 }

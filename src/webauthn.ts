@@ -190,3 +190,57 @@ export async function conditionalMediationSupported(): Promise<boolean>
         return false;
     }
 }
+
+// The WebAuthn signal API tells the browser what the backend knows of its passkeys, so the browser
+// stops offering one that was removed. TypeScript's DOM types don't have it yet, and a browser may not.
+interface SignalApi
+{
+    signalUnknownCredential?:      (options: { rpId: string; credentialId: string }) => Promise<void>;
+    signalAllAcceptedCredentials?: (options: { rpId: string; userId: string; allAcceptedCredentialIds: string[] }) => Promise<void>;
+}
+
+function signalApi(): SignalApi | undefined
+{
+    return typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function'
+        ? window.PublicKeyCredential as unknown as SignalApi
+        : undefined;
+}
+
+// A signal is a hint: nothing waits for it and nothing fails because of it. A call that throws, and a
+// promise that rejects (a browser refuses a signal from an origin it doesn't trust), leave the page as it was.
+function sendSignal(send: () => Promise<void>): void
+{
+    try
+    {
+        void Promise.resolve(send()).catch(() => undefined);
+    }
+    catch
+    {
+        // Thrown at once rather than rejected: the same.
+    }
+}
+
+/**
+ * Tells the browser that the backend does not know a passkey it offered, so it stops offering it.
+ * Does nothing in a browser without the signal API. Never throws and never waits.
+ */
+export function signalUnknownCredential(rpId: string, credentialId: string): void
+{
+    const api = signalApi();
+    if (typeof api?.signalUnknownCredential !== 'function') return;
+    sendSignal(() => api.signalUnknownCredential!({ rpId, credentialId }));
+}
+
+/**
+ * Tells the browser which passkeys the backend holds for a user, so it drops the others. An empty list
+ * is a signal too: it is how the browser forgets the last one. Returns whether it was sent: not in a
+ * browser without the signal API, and not for a backend that sent no `rpId` or `userId` (an older one).
+ * Never throws and never waits.
+ */
+export function signalAcceptedCredentials(rpId: string | undefined, userId: string | undefined, credentialIds: string[]): boolean
+{
+    const api = signalApi();
+    if (!rpId || !userId || typeof api?.signalAllAcceptedCredentials !== 'function') return false;
+    sendSignal(() => api.signalAllAcceptedCredentials!({ rpId, userId, allAcceptedCredentialIds: credentialIds }));
+    return true;
+}
