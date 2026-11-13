@@ -14,5 +14,16 @@ export default {
             tsconfig: 'tsconfig.json',
         }),
     ],
-    browsers: [playwrightLauncher({ product: 'chromium' })],
+    // Every file finishes in seconds. A runner stuck on a failure it can't report would otherwise
+    // wait out the default two minutes before it says so.
+    testsFinishTimeout: 30_000,
+    browsers: [playwrightLauncher({ product: 'chromium', launchOptions: chromiumLaunchOptions() })],
 };
+
+// Playwright launches its own Chromium build, which `npx playwright install chromium` downloads.
+// Where that build isn't installed but another Chromium is, CHROMIUM_EXECUTABLE_PATH names it.
+function chromiumLaunchOptions()
+{
+    const executablePath = process.env.CHROMIUM_EXECUTABLE_PATH;
+    return executablePath ? { executablePath } : {};
+}
