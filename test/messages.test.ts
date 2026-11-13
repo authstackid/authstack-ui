@@ -17,6 +17,9 @@ const PLACEHOLDERS: Partial<Record<MessageKey, string[]>> = {
     'device_manager.remove_label': ['name'],
     'device_manager.renamed': ['name'],
     'device_manager.removed': ['name'],
+    'server.exchange_failed': ['status'],
+    'server.link_failed': ['status'],
+    'server.registration_failed': ['status'],
 };
 
 function configureWith(messages?: unknown): void

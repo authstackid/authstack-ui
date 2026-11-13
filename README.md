@@ -188,10 +188,10 @@ configure({
 });
 ```
 
-A key you leave out keeps its English. A key is a failure code such as `link_expired`, or `<element>.<what>` for any
-other text. A `{name}` in a text stands for a value the element knows, such as the address a link was sent to. The
-keys and their English texts are on the
-[components page](https://authstack.id/docs/frontend/components/#change-the-wording) of the docs.
+A key you leave out keeps its English, and a key the package does not have is ignored, so a misspelled key leaves the
+English in place. A key is a failure code such as `link_expired`, or `<element>.<what>` for any other text. A `{name}`
+in a text stands for a value the element knows, such as the address a link was sent to. The keys and their English
+texts are on the [components page](https://authstack.id/docs/frontend/components/#change-the-wording) of the docs.
 
 ## Docs
 

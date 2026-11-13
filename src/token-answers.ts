@@ -26,12 +26,11 @@ export class MagicLinkError extends Error
     }
 }
 
-// What an answer that is 2xx and still no sign-in reads as. The first is a body that is not AuthStack's
-// JSON, such as a dev server's HTML page for an unknown route, which almost always means `baseUrl`
-// does not point at AuthStack. The second is AuthStack's JSON without the access token, or with a status
-// other than a completed one.
+// What a body that is not AuthStack's JSON reads as, such as a dev server's HTML page for an unknown
+// route, which almost always means `baseUrl` does not point at AuthStack. It is a note for the developer,
+// so it stays English and is no message key. An answer that is AuthStack's JSON and still no sign-in, and
+// a refusal with no message of its own, are worded by `messages.ts` (`server.*`), since a person reads them.
 const UNREADABLE_ANSWER = 'The server sent an answer this page could not read. Check that baseUrl points at AuthStack.';
-const INCOMPLETE_SIGN_IN = 'The server did not complete the sign-in.';
 
 // Holds the id of the passkey the last sign-in in this browser was made with, while it was by passkey.
 // The session's method isn't visible to the page, and an expired session is gone from the backend, so
@@ -68,7 +67,7 @@ export function requireCompleted(data: object): void
 {
     const { status, accessToken, accessTokenInCookie } = data as { status?: unknown; accessToken?: unknown; accessTokenInCookie?: unknown };
     const delivered = accessTokenInCookie === true || (typeof accessToken === 'string' && accessToken !== '');
-    if (!delivered || (status !== undefined && status !== 'ok')) throw new Error(INCOMPLETE_SIGN_IN);
+    if (!delivered || (status !== undefined && status !== 'ok')) throw new Error(message('server.incomplete'));
 }
 
 /**
@@ -135,7 +134,7 @@ export class TokenAnswers
             if (!res.ok)
             {
                 const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-                throw new Error(body.message ?? `Exchange failed (${res.status})`);
+                throw new Error(body.message ?? message('server.exchange_failed', { status: String(res.status) }));
             }
 
             const data = await readAnswer<ExchangeResponse>(res, this._license);
@@ -175,7 +174,7 @@ export class TokenAnswers
             {
                 this._license.record(res);
                 const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-                throw new MagicLinkError(body.error, body.message ?? `Sign-in failed (${res.status})`);
+                throw new MagicLinkError(body.error, body.message ?? message('server.link_failed', { status: String(res.status) }));
             }
 
             const data = await readAnswer<TokenResponse>(res, this._license);
@@ -196,7 +195,7 @@ export class TokenAnswers
         if (!res.ok)
         {
             const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-            throw new Error(body.message ?? `Exchange failed (${res.status})`);
+            throw new Error(body.message ?? message('server.exchange_failed', { status: String(res.status) }));
         }
 
         const data = await readAnswer<ExchangeResponse>(res, this._license);
@@ -222,7 +221,7 @@ export class TokenAnswers
         {
             this._license.record(res);
             const body = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
-            throw new Error(body.message ?? `Registration failed (${res.status})`);
+            throw new Error(body.message ?? message('server.registration_failed', { status: String(res.status) }));
         }
 
         const data = await readAnswer<TokenResponse>(res, this._license);

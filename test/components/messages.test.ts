@@ -136,6 +136,29 @@ async function renderCallback(params: Record<string, string> = {}): Promise<Auth
     return el;
 }
 
+// Opens the callback on a fragment the backend answers with `answer`, and waits for its error state.
+async function renderCallbackError(fragment: string, answers: Answers): Promise<AuthStackCallback>
+{
+    stubFetch(answers);
+    setFragment(fragment);
+    const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+    await waitUntil(() => el.querySelector('.authstack-callback--error'));
+    restoreUrl();
+    return el;
+}
+
+// Opens the register page, with no entry from the callback, on a state the backend answers with `answers`,
+// and waits for its error state.
+async function renderRegisterError(answers: Answers): Promise<AuthStackRegister>
+{
+    stubFetch(answers);
+    setFragment('state=pending-secret');
+    const el = await fixture<AuthStackRegister>(html`<authstack-register no-redirect></authstack-register>`);
+    await waitUntil(() => el.querySelector('.authstack-register--error'));
+    restoreUrl();
+    return el;
+}
+
 async function renderSignIn(): Promise<AuthStackSignIn>
 {
     const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
@@ -242,6 +265,12 @@ describe('every message', () =>
         record(await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`).then(async el => { await waitUntil(() => el.querySelector('.authstack-callback--error')); return el; }));
         restoreUrl();
 
+        // The auth manager's errors, on the callback's error state: a refusal with no message, a magic link
+        // refused with none, and an answer that is no sign-in.
+        record(await renderCallbackError('nonce=n', { '/exchange': { status: 502 } }));
+        record(await renderCallbackError('token=t', { '/magic-link/verify': { status: 500 } }));
+        record(await renderCallbackError('nonce=n', { '/exchange': { status: 200, body: { status: 'ok' } } }));
+
         // <authstack-sign-in>, with the passkey sign-in it draws
         stubFetch();
         const signIn = await renderSignIn();
@@ -278,6 +307,14 @@ describe('every message', () =>
         const expired = await fixture<AuthStackRegister>(html`<authstack-register no-redirect></authstack-register>`);
         await waitUntil(() => expired.querySelector('.authstack-register--error'));
         record(expired);
+        // The auth manager's errors on this page: the state could not be read, and the registration was refused with no message.
+        record(await renderRegisterError({ '/exchange': { status: 502 } }));
+        stubFetch({ '/register': { status: 502 } });
+        const refused = await openRegisterPage();
+        refused.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await waitUntil(() => refused.querySelector('.authstack-register__error'));
+        record(refused);
+        sessionStorage.clear();
         // The two the auth manager words, for a state that is no registration and one whose email is gone.
         stubFetch({ '/exchange': { status: 200, body: { status: 'ok', accessToken: 'at' } } });
         setFragment('state=pending-secret');
@@ -801,6 +838,87 @@ describe('a key of a component\'s own text in messages', () =>
             await waitUntil(() => empty.querySelector('.authstack-device-manager__empty'));
             expect(textOf(empty.querySelector('.authstack-device-manager__empty'))).to.equal('Noch keine Passkeys.');
         });
+    });
+});
+
+// ── The auth manager's errors ─────────────────────────────────────────────────
+
+describe('the errors of the auth manager', () =>
+{
+    afterEach(restoreUrl);
+
+    const ENGLISH = {
+        'server.exchange_failed': 'Exchange failed (502)',
+        'server.link_failed': 'Sign-in failed (500)',
+        'server.registration_failed': 'Registration failed (502)',
+        'server.incomplete': 'The server did not complete the sign-in.',
+    } as const;
+
+    it('keep their English, with the status in it, on the callback screen', async () =>
+    {
+        configureApp();
+
+        const exchange = await renderCallbackError('nonce=n', { '/exchange': { status: 502 } });
+        const link = await renderCallbackError('token=t', { '/magic-link/verify': { status: 500 } });
+        const incomplete = await renderCallbackError('nonce=n', { '/exchange': { status: 200, body: { status: 'ok' } } });
+
+        expect(textOf(exchange.querySelector('.authstack-callback--error'))).to.equal(ENGLISH['server.exchange_failed']);
+        expect(textOf(link.querySelector('.authstack-callback--error'))).to.equal(ENGLISH['server.link_failed']);
+        expect(textOf(incomplete.querySelector('.authstack-callback--error'))).to.equal(ENGLISH['server.incomplete']);
+    });
+
+    it('keep their English, with the status in it, on the register page', async () =>
+    {
+        configureApp();
+
+        const state = await renderRegisterError({ '/exchange': { status: 502 } });
+        expect(textOf(state.querySelector('.authstack-register--error span'))).to.equal(ENGLISH['server.exchange_failed']);
+
+        stubFetch({ '/register': { status: 502 } });
+        const el = await openRegisterPage();
+        el.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await waitUntil(() => el.querySelector('.authstack-register__error'));
+        expect(textOf(el.querySelector('.authstack-register__error'))).to.equal(ENGLISH['server.registration_failed']);
+    });
+
+    it('take the translation, with the status where it puts it', async () =>
+    {
+        configureApp({
+            'server.exchange_failed': 'Status {status}: Austausch fehlgeschlagen',
+            'server.link_failed': 'Anmeldung fehlgeschlagen ({status})',
+            'server.incomplete': 'Der Server hat die Anmeldung nicht abgeschlossen.',
+        });
+
+        const exchange = await renderCallbackError('nonce=n', { '/exchange': { status: 502 } });
+        const link = await renderCallbackError('token=t', { '/magic-link/verify': { status: 500 } });
+        const incomplete = await renderCallbackError('nonce=n', { '/exchange': { status: 200, body: { status: 'ok' } } });
+        const state = await renderRegisterError({ '/exchange': { status: 503 } });
+
+        expect(textOf(exchange.querySelector('.authstack-callback--error'))).to.equal('Status 502: Austausch fehlgeschlagen');
+        expect(textOf(link.querySelector('.authstack-callback--error'))).to.equal('Anmeldung fehlgeschlagen (500)');
+        expect(textOf(incomplete.querySelector('.authstack-callback--error'))).to.equal('Der Server hat die Anmeldung nicht abgeschlossen.');
+        expect(textOf(state.querySelector('.authstack-register--error span'))).to.equal('Status 503: Austausch fehlgeschlagen');
+    });
+
+    it('take the translation of a registration the backend refused with no message', async () =>
+    {
+        configureApp({ 'server.registration_failed': 'Registrierung fehlgeschlagen ({status})' });
+        stubFetch({ '/register': { status: 502 } });
+
+        const el = await openRegisterPage();
+        el.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await waitUntil(() => el.querySelector('.authstack-register__error'));
+
+        expect(textOf(el.querySelector('.authstack-register__error'))).to.equal('Registrierung fehlgeschlagen (502)');
+    });
+
+    it('give way to a message the backend sends, which is shown as the backend worded it', async () =>
+    {
+        configureApp({ 'server.exchange_failed': 'Austausch fehlgeschlagen ({status})' });
+
+        const el = await renderCallbackError('nonce=n', { '/exchange': { status: 400, body: { error: 'validation_error', message: 'The state is missing.' } } });
+
+        expect(textOf(el.querySelector('.authstack-callback--error'))).to.equal('The state is missing.');
     });
 });
 

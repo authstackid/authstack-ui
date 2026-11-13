@@ -126,6 +126,15 @@ export const DEFAULT_MESSAGES = {
     'device_manager.renamed': 'Renamed to {name}.',
     'device_manager.removed': 'Removed {name}.',
 
+    // ── The auth manager's errors (the callback's error state, <authstack-register>) ──
+    // What it says of a step the backend refused with no message of its own, such as a proxy's 502, or
+    // answered with something that is no sign-in. A message the backend does send is shown as the backend
+    // worded it, and is no key. `{status}` is the HTTP status.
+    'server.incomplete': 'The server did not complete the sign-in.',
+    'server.exchange_failed': 'Exchange failed ({status})',
+    'server.link_failed': 'Sign-in failed ({status})',
+    'server.registration_failed': 'Registration failed ({status})',
+
     // ── <authstack-admin-open> ──
     // The button only. The admin pages it opens stay English.
     'admin_open.label': 'AuthStack Admin',
