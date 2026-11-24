@@ -103,9 +103,6 @@ const attributionStyles = css`
  * shows this and never the backend's own `message`, as the callback and the passkey steps do, so
  * every screen of the library speaks in one voice. `/magic-link/send` answers 400 `invalid_email`,
  * 429 `rate_limited` and 500 `server_error`; the rest, and a request that never arrived, read the same.
- *
- * `invalid_email` is the passkey step's wording too. `rate_limited` is not: that one is about the
- * passkey's codes, so the link's limit is a message of its own.
  */
 function magicLinkFailure(code: ErrorCode | undefined): string
 {
@@ -284,6 +281,10 @@ export class AuthStackSignIn extends LitElement
 
         // Any in-flight action (OAuth redirect or magic-link submit) disables all other controls.
         const anyBusy = this._loadingProvider !== null || this._mlStatus === 'submitting';
+        // With a passkey item beside it, the magic link's field is the one whose autofill offers this
+        // device's passkeys: "webauthn" is the token the browser looks for, and the passkey item starts
+        // the request behind it. One field for both, so the page never asks for the email twice.
+        const hasPasskey = config.signInItems.some(item => 'id' in item && item.id === 'passkey');
 
         return html`${config.signInItems.map(p =>
         {
@@ -294,7 +295,8 @@ export class AuthStackSignIn extends LitElement
                     : html`<hr class="authstack-sign-in__divider">`;
             }
 
-            // Passkey item — its own element, since it runs a background request for the autofill.
+            // Passkey item — its own element, since it runs the background request behind the
+            // magic link field's autofill.
             if (p.id === 'passkey')
             {
                 return html`<authstack-passkey-sign-in .config=${p as PasskeyConfig}></authstack-passkey-sign-in>`;
@@ -341,7 +343,7 @@ export class AuthStackSignIn extends LitElement
                                 @input=${(e: InputEvent) => { this._mlEmail = (e.target as HTMLInputElement).value; }}
                                 ?disabled=${anyBusy}
                                 required
-                                autocomplete="email"
+                                autocomplete=${hasPasskey ? 'username webauthn' : 'email'}
                                 placeholder=${ml.placeholder ?? message('magic_link.placeholder')} />
                         </div>
                         ${this._mlError ? html`<div class="authstack-sign-in__ml-error" role="alert">${this._mlError}</div>` : nothing}

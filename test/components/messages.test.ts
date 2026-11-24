@@ -35,9 +35,9 @@ const CALLBACK_CODES = [
 ] as const satisfies readonly MessageKey[];
 
 const PASSKEY_CODES = [
-    'invalid_email', 'rate_limited', 'code_invalid', 'challenge_invalid', 'passkey_invalid', 'passkey_unknown',
-    'registration_conflict', 'sign_in_required', 'passkey_not_found', 'invalid_name', 'user_locked',
-    'already_registered', 'not_supported', 'security', 'request_pending', 'prf_unavailable', 'wrong_passkey',
+    'challenge_invalid', 'passkey_invalid', 'passkey_unknown', 'sign_in_required', 'passkey_not_found',
+    'invalid_name', 'user_locked', 'already_registered', 'not_supported', 'security', 'request_pending',
+    'prf_unavailable', 'wrong_passkey',
 ] as const satisfies readonly MessageKey[];
 
 const KEYS = Object.keys(DEFAULT_MESSAGES) as MessageKey[];
@@ -185,15 +185,13 @@ async function renderPasskeySignIn(): Promise<AuthStackPasskeySignIn>
     return el;
 }
 
-// Asks for a sign-up code for an address and waits for the answer: the code step, or an error.
-async function askForPasskeyCode(answer?: { status: number; body?: unknown }): Promise<AuthStackPasskeySignIn>
+// Signs in with the passkey button, on a backend that refuses with `answer`, and waits for the error.
+async function refusePasskeySignIn(answer: { status: number; body?: unknown }): Promise<AuthStackPasskeySignIn>
 {
-    stubFetch(answer ? { '/passkey/register/code': answer } : {});
+    stubFetch({ '/passkey/login/begin': answer });
     const el = await renderPasskeySignIn();
-    await typeInto(el.querySelector<HTMLInputElement>('input[type="email"]')!, 'a@example.com');
-    await elementUpdated(el);
-    el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-    await waitUntil(() => el.querySelector('.authstack-passkey__input--code, .authstack-passkey__error'));
+    el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+    await waitUntil(() => el.querySelector('.authstack-passkey__error'));
     return el;
 }
 
@@ -284,12 +282,13 @@ describe('every message', () =>
         record(await sendMagicLink({ status: 500, body: { error: 'server_error', message: 'x' } }));
 
         // <authstack-passkey-sign-in>
-        record(await askForPasskeyCode());
+        stubFetch();
+        record(await renderPasskeySignIn());
         for (const code of PASSKEY_CODES)
         {
-            record(await askForPasskeyCode({ status: 400, body: { error: code, message: 'x' } }));
+            record(await refusePasskeySignIn({ status: 400, body: { error: code, message: 'x' } }));
         }
-        record(await askForPasskeyCode({ status: 400, body: { error: 'a_code_a_newer_backend_added', message: 'x' } }));
+        record(await refusePasskeySignIn({ status: 400, body: { error: 'a_code_a_newer_backend_added', message: 'x' } }));
 
         // <authstack-register>
         record(await openRegisterPage());
@@ -333,7 +332,7 @@ describe('every message', () =>
         const adding = await fixture<AuthStackPasskeyRegister>(html`<authstack-passkey-register></authstack-passkey-register>`);
         await elementUpdated(adding);
         record(adding);
-        authManager.registerPasskey = async () => ({ credentialId: 'c', name: '', createdAt: '', lastUsedAt: '' }) as never;
+        authManager.registerPasskey = async () => undefined;
         adding.querySelector<HTMLButtonElement>('button')!.click();
         await waitUntil(() => adding.querySelector('.authstack-passkey-register__added'));
         record(adding);
@@ -485,7 +484,7 @@ describe('a failure code in messages', () =>
         {
             configureApp({ [code]: `Mein Text für ${code}` });
 
-            const el = await askForPasskeyCode({ status: 400, body: { error: code, message: 'x' } });
+            const el = await refusePasskeySignIn({ status: 400, body: { error: code, message: 'x' } });
 
             expect(textOf(el.querySelector('.authstack-passkey__error'))).to.equal(`Mein Text für ${code}`);
         });
@@ -495,7 +494,7 @@ describe('a failure code in messages', () =>
     {
         configureApp({ 'passkey.failed': 'Etwas ist schiefgelaufen.' });
 
-        const el = await askForPasskeyCode({ status: 400, body: { error: 'a_code_a_newer_backend_added', message: 'x' } });
+        const el = await refusePasskeySignIn({ status: 400, body: { error: 'a_code_a_newer_backend_added', message: 'x' } });
 
         expect(textOf(el.querySelector('.authstack-passkey__error'))).to.equal('Etwas ist schiefgelaufen.');
     });
@@ -505,36 +504,28 @@ describe('a failure code in messages', () =>
         configureApp({ user_locked: 'Dieses Konto ist gesperrt.' });
 
         const callback = await renderCallback({ error: 'user_locked' });
-        const passkey = await askForPasskeyCode({ status: 403, body: { error: 'user_locked', message: 'x' } });
+        const passkey = await refusePasskeySignIn({ status: 403, body: { error: 'user_locked', message: 'x' } });
 
         expect(textOf(callback.querySelector('.authstack-callback__message'))).to.equal('Dieses Konto ist gesperrt.');
         expect(textOf(passkey.querySelector('.authstack-passkey__error'))).to.equal('Dieses Konto ist gesperrt.');
     });
 
-    it('gives invalid_email one wording in the magic-link form and in the passkey step', async () =>
+    it('replaces the wording for an address the magic-link form was refused', async () =>
     {
         configureApp({ invalid_email: 'Bitte eine gültige E-Mail-Adresse eingeben.' });
 
         const link = await sendMagicLink({ status: 400, body: { error: 'invalid_email', message: 'x' } });
-        const passkey = await askForPasskeyCode({ status: 400, body: { error: 'invalid_email', message: 'x' } });
 
         expect(textOf(link.querySelector('.authstack-sign-in__ml-error'))).to.equal('Bitte eine gültige E-Mail-Adresse eingeben.');
-        expect(textOf(passkey.querySelector('.authstack-passkey__error'))).to.equal('Bitte eine gültige E-Mail-Adresse eingeben.');
     });
 
-    it('words the magic link\'s send limit apart from the passkey\'s, which the same code names', async () =>
+    it('replaces the wording of the magic link\'s send limit', async () =>
     {
-        configureApp({ rate_limited: 'Zu viele Codes.' });
+        configureApp({ 'magic_link.rate_limited': 'Zu viele Links.' });
 
         const link = await sendMagicLink({ status: 429, body: { error: 'rate_limited', message: 'x' } });
-        expect(textOf(link.querySelector('.authstack-sign-in__ml-error'))).to.equal('Too many sign-in links for this address. Try again later.');
 
-        configureApp({ 'magic_link.rate_limited': 'Zu viele Links.' });
-        const again = await sendMagicLink({ status: 429, body: { error: 'rate_limited', message: 'x' } });
-        const passkey = await askForPasskeyCode({ status: 429, body: { error: 'rate_limited', message: 'x' } });
-
-        expect(textOf(again.querySelector('.authstack-sign-in__ml-error'))).to.equal('Zu viele Links.');
-        expect(textOf(passkey.querySelector('.authstack-passkey__error'))).to.equal('Too many codes for this address. Try again later.');
+        expect(textOf(link.querySelector('.authstack-sign-in__ml-error'))).to.equal('Zu viele Links.');
     });
 });
 
@@ -624,38 +615,10 @@ describe('a key of a component\'s own text in messages', () =>
 
     it('replaces the text of <authstack-passkey-sign-in>', async () =>
     {
-        configureApp({
-            'passkey.sign_in': 'Mit Passkey anmelden',
-            'passkey.email_label': 'E-Mail',
-            'passkey.email_placeholder': 'du@beispiel.de',
-            'passkey.continue': 'Weiter mit E-Mail',
-            'passkey.code_label': 'Code',
-            'passkey.create': 'Passkey erstellen',
-            'passkey.send_new_code': 'Neuen Code senden',
-            'passkey.change_email': 'Andere E-Mail',
-        });
+        configureApp({ 'passkey.sign_in': 'Mit Passkey anmelden' });
 
         const el = await renderPasskeySignIn();
         expect(textOf(el.querySelector('.authstack-passkey__sign-in'))).to.equal('Mit Passkey anmelden');
-        expect(textOf(el.querySelector('.authstack-passkey__label'))).to.equal('E-Mail');
-        expect(el.querySelector('input[type="email"]')!.getAttribute('placeholder')).to.equal('du@beispiel.de');
-        expect(textOf(el.querySelector('.authstack-passkey__submit'))).to.equal('Weiter mit E-Mail');
-
-        const code = await askForPasskeyCode();
-        expect(textOf(code.querySelector('.authstack-passkey__label'))).to.equal('Code');
-        expect(textOf(code.querySelector('.authstack-passkey__submit'))).to.equal('Passkey erstellen');
-        expect(textOf(code.querySelector('.authstack-passkey__actions'))).to.equal('Neuen Code senden Andere E-Mail');
-    });
-
-    it('puts the address into the code step\'s line where the translation says, in bold', async () =>
-    {
-        configureApp({ 'passkey.code_sent': 'Ein Code ging an {email}.' });
-
-        const el = await askForPasskeyCode();
-
-        const sent = el.querySelector('.authstack-passkey__sent')!;
-        expect(textOf(sent)).to.equal('Ein Code ging an a@example.com.');
-        expect(sent.querySelector('strong')?.textContent).to.equal('a@example.com');
     });
 
     it('replaces the text of <authstack-register>', async () =>
@@ -694,7 +657,7 @@ describe('a key of a component\'s own text in messages', () =>
         await elementUpdated(el);
         expect(textOf(el.querySelector('.authstack-passkey-register__btn'))).to.equal('Passkey hinzufügen');
 
-        authManager.registerPasskey = async () => ({}) as never;
+        authManager.registerPasskey = async () => undefined;
         try
         {
             el.querySelector<HTMLButtonElement>('button')!.click();
@@ -974,7 +937,7 @@ describe('a label set on an item', () =>
     it('wins over its key in messages', async () =>
     {
         configureApp(
-            { 'magic_link.label': 'E-Mail', 'magic_link.submit': 'Link senden', 'passkey.sign_in': 'Mit Passkey anmelden', 'passkey.continue': 'Weiter' },
+            { 'magic_link.label': 'E-Mail', 'magic_link.placeholder': 'du@beispiel.de', 'magic_link.submit': 'Link senden', 'passkey.sign_in': 'Mit Passkey anmelden' },
             { signInItems: [{ id: 'magic-link', label: 'Mail address', submitLabel: 'Mail me' }, { id: 'passkey', label: 'Use a passkey' }] },
         );
 
@@ -983,8 +946,8 @@ describe('a label set on an item', () =>
         expect(textOf(el.querySelector('.authstack-sign-in__ml-label'))).to.equal('Mail address');
         expect(textOf(el.querySelector('.authstack-sign-in__ml-submit'))).to.equal('Mail me');
         expect(textOf(el.querySelector('.authstack-passkey__sign-in'))).to.equal('Use a passkey');
-        // The label this item does not set reads from its key.
-        expect(textOf(el.querySelector('.authstack-passkey__submit'))).to.equal('Weiter');
+        // The placeholder this item does not set reads from its key.
+        expect(el.querySelector('.authstack-sign-in__ml-input')?.getAttribute('placeholder')).to.equal('du@beispiel.de');
     });
 
     it('wins over its key on the register page', async () =>

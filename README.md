@@ -93,7 +93,7 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 | `{ id, label }` | A button for a provider from the backend's `Providers`, such as `github`. `icon` is an image URL in place of the built-in one, or `false` for none |
 | `{ type: 'divider', label }` | A divider |
 | `{ id: 'magic-link' }` | An email form, with `label`, `placeholder` and `submitLabel`. Needs the magic link provider on the backend |
-| `{ id: 'passkey' }` | The passkey sign-in: an email field whose autofill offers passkeys, a button for the browser's own prompt, and sign-up by emailed code. Needs the passkey provider on the backend |
+| `{ id: 'passkey' }` | A button that opens the browser's passkey prompt. With a `magic-link` item, the link's email field also offers the device's passkeys in its autofill. Goes beside another item: a person adds a passkey once signed in. Needs the passkey provider on the backend |
 
 `<authstack-sign-in>` has one attribute:
 
@@ -102,7 +102,8 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 | `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`. Use it when your own code does that |
 
 `<authstack-passkey-sign-in>` is the passkey sign-in on its own. `<authstack-sign-in>` draws it for a `passkey` item,
-so you place it yourself only to put it elsewhere.
+so you place it yourself only to put it elsewhere. It offers passkeys in the autofill of any field on the page marked
+`autocomplete="username webauthn"`.
 
 ## The callback and registration routes
 

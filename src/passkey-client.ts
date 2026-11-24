@@ -25,19 +25,11 @@ import {
     type RequestOptionsJson,
 } from './webauthn.js';
 
-/** What a passkey registration did: signed a new or returning user in, or added to the signed-in account. */
-export type PasskeyRegistration = 'signed-in' | 'added';
-
-type RegistrationBegin = PasskeyOptionsResponse<CreationOptionsJson>;
-
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 /** AuthStack's passkey endpoints, and the browser's passkey prompt between them. See AuthManager for each. */
 export class PasskeyClient
 {
-    // A registration by email code whose prompt was dismissed — see register.
-    private _pendingRegistration: { key: string; expiresAt: number; begin: RegistrationBegin } | null = null;
-
     // Whether the last list told the browser which passkeys the backend holds, which a removal then does again.
     private _listSignalled = false;
 
@@ -59,55 +51,26 @@ export class PasskeyClient
     {
     }
 
-    async requestCode(email: string): Promise<void>
-    {
-        await this._post('/passkey/register/code', { email });
-    }
-
-    async register(
-        proof?: { email: string; code: string },
-        options: { prfOutputHandler?: PrfOutputHandler } = {},
-    ): Promise<PasskeyRegistration>
+    async register(options: { prfOutputHandler?: PrfOutputHandler } = {}): Promise<void>
     {
         PasskeyClient._requirePasskeys();
 
-        // register/begin spends the code, so a dismissed prompt would otherwise need a new one. Its
-        // challenge stays valid until the options time out, so the same code re-opens the prompt.
-        const key = proof ? `${proof.email.trim().toLowerCase()}:${proof.code.replace(/\s/g, '')}` : null;
-        const pending = this._pendingRegistration;
-        this._pendingRegistration = null;
-        const reused = key && pending?.key === key && pending.expiresAt > Date.now() ? pending : null;
+        const begin = await this._post('/passkey/register/begin', undefined, { authenticated: true }) as
+            PasskeyOptionsResponse<CreationOptionsJson>;
 
-        const begin = reused?.begin
-            ?? await this._post('/passkey/register/begin', proof ?? {}, { authenticated: !proof }) as RegistrationBegin;
-        const expiresAt = reused?.expiresAt ?? Date.now() + (begin.options.timeout ?? 0);
+        const credential = await runCeremony(() =>
+            navigator.credentials.create({ publicKey: toCreationOptions(begin.options) }));
 
-        let credential: PublicKeyCredential;
-        try
-        {
-            credential = await runCeremony(() =>
-                navigator.credentials.create({ publicKey: toCreationOptions(begin.options) }));
-        }
-        catch (err)
-        {
-            if (key && err instanceof PasskeyError && err.code === 'cancelled')
-                this._pendingRegistration = { key, begin, expiresAt };
-            throw err;
-        }
-
-        const result = await this._post('/passkey/register/complete', {
+        await this._post('/passkey/register/complete', {
             challengeId: begin.challengeId,
             credential:  registrationToJson(credential),
-        }, { authenticated: !proof });
-
-        if (result) completeSignIn(this._session, result as TokenResponse, bytesToBase64Url(credential.rawId));
+        }, { authenticated: true });
 
         if (options.prfOutputHandler)
         {
             const output = await PasskeyClient._prfOutputAtRegistration(credential, begin.options);
             if (output) await options.prfOutputHandler(output, bytesToBase64Url(credential.rawId));
         }
-        return result ? 'signed-in' : 'added';
     }
 
     async signIn(
@@ -191,7 +154,7 @@ export class PasskeyClient
         }
     }
 
-    // Checked before begin, which would otherwise spend an email code on a browser that can't finish.
+    // Checked before begin, which would otherwise store a challenge for a browser that can't finish.
     private static _requirePasskeys(): void
     {
         if (!passkeysSupported())
@@ -218,8 +181,8 @@ export class PasskeyClient
         }
         catch (err)
         {
-            // The passkey is registered and the user is signed in; a dismissed second prompt only
-            // means no output this time. The next sign-in with the passkey gives it.
+            // The passkey is registered; a dismissed second prompt only means no output this time.
+            // The next sign-in with the passkey gives it.
             if (err instanceof PasskeyError) return undefined;
             throw err;
         }
@@ -234,7 +197,7 @@ export class PasskeyClient
         // token, or from its cookie in cookie mode, which credentials: 'include' sends. Through the
         // authenticated fetch, so an access token that expired while the page sat open, or during the
         // prompt, is renewed and the request replayed rather than read as "Sign in first." A sign-in
-        // or sign-up has no session to renew and uses a plain fetch.
+        // has no session to renew and uses a plain fetch.
         const send = options.authenticated ? this._authenticatedFetch : fetch;
         const res = await send(`${this._baseUrl()}${path}`, {
             method:      'POST',

@@ -2,7 +2,7 @@
 // outcomes the same way.
 
 /**
- * A passkey step that failed. `code` is the backend's error code (`code_invalid`,
+ * A passkey step that failed. `code` is the backend's error code (`challenge_invalid`,
  * `passkey_unknown`, …) or one of the browser's outcomes: `cancelled` when the person dismissed
  * the prompt or it timed out, `already_registered` when this authenticator already holds a passkey
  * for the account, `not_supported` and `security` when the browser or the page's address can't

@@ -11,7 +11,6 @@ const KEYS = Object.keys(DEFAULT_MESSAGES) as MessageKey[];
 const PLACEHOLDERS: Partial<Record<MessageKey, string[]>> = {
     'callback.try_again': ['provider'],
     'magic_link.sent_body': ['email'],
-    'passkey.code_sent': ['email'],
     'device_manager.meta': ['added', 'lastUsed'],
     'device_manager.rename_label': ['name'],
     'device_manager.remove_label': ['name'],
@@ -206,9 +205,9 @@ describe('configure({ messages })', () =>
 describe('the wording of a failed passkey step', () =>
 {
     const CODES = [
-        'invalid_email', 'rate_limited', 'code_invalid', 'challenge_invalid', 'passkey_invalid', 'passkey_unknown',
-        'registration_conflict', 'sign_in_required', 'passkey_not_found', 'invalid_name', 'user_locked',
-        'already_registered', 'not_supported', 'security', 'request_pending', 'prf_unavailable', 'wrong_passkey',
+        'challenge_invalid', 'passkey_invalid', 'passkey_unknown', 'sign_in_required', 'passkey_not_found',
+        'invalid_name', 'user_locked', 'already_registered', 'not_supported', 'security', 'request_pending',
+        'prf_unavailable', 'wrong_passkey',
     ] as const satisfies readonly MessageKey[];
 
     it.each(CODES)('is the English for %s', (code) =>

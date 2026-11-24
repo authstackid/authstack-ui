@@ -34,7 +34,7 @@ export class AuthStackPasskeyRegister extends LitElement
         this._error = null;
         try
         {
-            await authManager.registerPasskey(undefined, { prfOutputHandler: this.prfOutputHandler });
+            await authManager.registerPasskey({ prfOutputHandler: this.prfOutputHandler });
             this._status = 'added';
             this.dispatchEvent(new CustomEvent('authstack-passkey-added', { bubbles: true, composed: true }));
         }

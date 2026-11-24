@@ -2,7 +2,7 @@ import { authenticatedFetch } from './authenticated-fetch.js';
 import { PasskeyError } from './ceremony.js';
 import type { PasskeyDevice } from './contract.js';
 import { LicenseTracker, type LicenseStatus } from './license.js';
-import { PasskeyClient, type PasskeyRegistration } from './passkey-client.js';
+import { PasskeyClient } from './passkey-client.js';
 import type { PrfOutputHandler } from './prf.js';
 import { AuthSession, RefreshError, type AuthState } from './session.js';
 import { lastPasskeyCredentialId, MagicLinkError, TokenAnswers, type ExchangeResult, type RegistrationInfo } from './token-answers.js';
@@ -10,7 +10,7 @@ import { lastPasskeyCredentialId, MagicLinkError, TokenAnswers, type ExchangeRes
 // The parts of AuthManager hold these errors and types, and each is exported from here too, where it
 // always was. PasskeyError lives with the prompt it describes, and PasskeyDevice is the contract's.
 export { MagicLinkError, PasskeyError, RefreshError };
-export type { AuthState, ExchangeResult, LicenseStatus, PasskeyDevice, PasskeyRegistration, RegistrationInfo };
+export type { AuthState, ExchangeResult, LicenseStatus, PasskeyDevice, RegistrationInfo };
 
 export interface AuthUser {
     sub:    string;
@@ -208,33 +208,21 @@ export class AuthManager extends EventTarget
     }
 
     /**
-     * Emails a 6-digit code that proves the address, for passkey sign-up.
-     * Calls POST {baseUrl}/passkey/register/code. The backend answers the same for every address.
-     * Throws PasskeyError (`rate_limited`, `invalid_email`) on failure.
-     */
-    requestPasskeyCode(email: string): Promise<void>
-    {
-        return this._passkeys.requestCode(email);
-    }
-
-    /**
-     * Registers a passkey on this device. With an email and its code it signs the user in — a new
-     * account, or a returning user getting back in on a new device. With neither it adds the
-     * passkey to the signed-in user's account. Shows the browser's passkey prompt in between.
+     * Adds a passkey on this device to the signed-in user's account, after the browser's passkey
+     * prompt. A person signs in another way first, by magic link or a provider, which proves the
+     * address, and the passkey signs them in from then on.
+     * Calls POST {baseUrl}/passkey/register/begin and /passkey/register/complete.
      *
      * When the backend asks for PRF (`EnablePrf`) and a `prfOutputHandler` is given, the handler gets the
      * passkey's output once the passkey is registered. An authenticator that returns only "PRF is
      * on" at creation costs one more prompt, for the output; if the person dismisses it the
      * registration still stands and the handler isn't called.
      *
-     * Throws PasskeyError on failure.
+     * Throws PasskeyError on failure (`sign_in_required` when there is no session).
      */
-    registerPasskey(
-        proof?: { email: string; code: string },
-        options: { prfOutputHandler?: PrfOutputHandler } = {},
-    ): Promise<PasskeyRegistration>
+    registerPasskey(options: { prfOutputHandler?: PrfOutputHandler } = {}): Promise<void>
     {
-        return this._passkeys.register(proof, options);
+        return this._passkeys.register(options);
     }
 
     /**

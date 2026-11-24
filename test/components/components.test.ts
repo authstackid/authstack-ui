@@ -140,7 +140,7 @@ describe('<authstack-callback>', () =>
             expect(el.querySelector('[data-provider="magic-link"]')).to.not.exist;
         });
 
-        it('does not offer passkey, which needs a form of its own too', async () =>
+        it('does not offer passkey, which needs an element of its own', async () =>
         {
             // No label, as a passkey item often has: offered here, it would be an empty button that
             // starts an OAuth sign-in with a provider that is not one.
@@ -325,16 +325,13 @@ describe('passkeys', () =>
 {
     const realFetch = window.fetch;
     const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
-    let requests: string[];
 
     // Answers each path with the answer the test gives for it, and any other with an empty 200.
     function stubBackend(answers: Record<string, { status: number; body: unknown }> = {}): void
     {
-        requests = [];
         window.fetch = (async (input: RequestInfo | URL) =>
         {
             const path = String(input).replace('https://api.example.com/authstack', '');
-            requests.push(path);
             const answer = answers[path] ?? { status: 200, body: {} };
             return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { 'Content-Type': 'application/json' } });
         }) as typeof window.fetch;
@@ -349,12 +346,6 @@ describe('passkeys', () =>
             signInItems: [{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'google', label: 'Continue with Google' }],
         });
         authManager.clearAuth();
-    }
-
-    async function typeInto(input: HTMLInputElement, value: string): Promise<void>
-    {
-        input.value = value;
-        input.dispatchEvent(new InputEvent('input'));
     }
 
     beforeEach(() =>
@@ -373,47 +364,29 @@ describe('passkeys', () =>
         restoreUrl();
     });
 
-    it('renders the passkey item with a field whose autofill can offer passkeys', async () =>
+    it('renders the passkey item as a button, with no field of its own', async () =>
     {
         const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
         await elementUpdated(el);
 
         const passkey = el.querySelector('authstack-passkey-sign-in');
         expect(passkey).to.exist;
-        expect(passkey!.querySelector('input')!.getAttribute('autocomplete')).to.equal('username webauthn');
+        expect(passkey!.querySelector('input')).to.equal(null);
+        expect(passkey!.querySelector('form')).to.equal(null);
         expect(passkey!.querySelector('.authstack-passkey__sign-in .authstack-sign-in__label')?.textContent?.trim())
             .to.equal('Sign in with a passkey');
     });
 
-    it('asks for a code and moves to the code step', async () =>
+    it('shows the wording for a refusal when its button signs in', async () =>
     {
+        stubBackend({ '/passkey/login/begin': { status: 403, body: { error: 'user_locked', message: 'x' } } });
         const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
-        await typeInto(el.querySelector<HTMLInputElement>('input[type="email"]')!, 'a@example.com');
-        await elementUpdated(el);
 
-        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-        await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
-
-        expect(requests).to.include('/passkey/register/code');
-        expect(el.querySelector('.authstack-passkey__sent')?.textContent).to.include('a@example.com');
-    });
-
-    it('shows the wording for a wrong code', async () =>
-    {
-        stubBackend({ '/passkey/register/begin': { status: 400, body: { error: 'code_invalid', message: 'x' } } });
-        const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
-        await typeInto(el.querySelector<HTMLInputElement>('input[type="email"]')!, 'a@example.com');
-        await elementUpdated(el);
-        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-        await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
-
-        await typeInto(el.querySelector<HTMLInputElement>('.authstack-passkey__input--code')!, '000000');
-        await elementUpdated(el);
-        el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
+        el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
         await waitUntil(() => el.querySelector('.authstack-passkey__error'));
 
         expect(el.querySelector('.authstack-passkey__error')?.textContent?.trim())
-            .to.equal('That code is wrong or has expired. Check it, or send a new one.');
+            .to.equal('This account has been locked. Contact support for help.');
     });
 
     it('offers "Add a passkey" to a signed-in user', async () =>

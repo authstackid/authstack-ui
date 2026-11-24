@@ -31,18 +31,16 @@ export interface MagicLinkConfig {
     submitLabel?: string;
 }
 
-// When added to signInItems, renders <authstack-passkey-sign-in>: an email field whose autofill
-// offers the passkeys this device holds, a "Sign in with a passkey" button for the browser's own
-// prompt (which can also use a phone's passkey by QR code), and sign-up by an emailed code.
-// label = the button text, emailLabel = the field label, continueLabel = the sign-up button text.
-// prfOutputHandler = called with a passkey's WebAuthn PRF output after sign-in or sign-up, when the
-// backend has EnablePrf on; it never reaches the backend.
+// When added to signInItems, renders <authstack-passkey-sign-in>: a "Sign in with a passkey" button
+// for the browser's own prompt, which can also use a phone's passkey by QR code. It goes beside
+// another sign-in method, which proves the address before the person adds a passkey. With a
+// magic-link item, the link's email field also offers the passkeys this device holds in its autofill.
+// label = the button text.
+// prfOutputHandler = called with a passkey's WebAuthn PRF output after a sign-in, when the backend
+// has EnablePrf on; it never reaches the backend.
 export interface PasskeyConfig {
     id:                'passkey';
     label?:            string;
-    emailLabel?:       string;
-    placeholder?:      string;
-    continueLabel?:    string;
     prfOutputHandler?: PrfOutputHandler;
 }
 
