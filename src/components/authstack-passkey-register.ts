@@ -12,14 +12,14 @@ import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
  * land in the same place. Place it wherever the app offers it, such as right after sign-in or on
  * an account page. Renders nothing in a browser that can't use passkeys.
  *
- * With `EnablePrf` on the backend, `onPrfOutput` gets the new passkey's PRF output once it is added.
+ * With `EnablePrf` on the backend, `prfOutputHandler` gets the new passkey's PRF output once it is added.
  */
 @customElement('authstack-passkey-register')
 export class AuthStackPasskeyRegister extends LitElement
 {
     // Left unset, the button says what `passkey_register.label` says (`configure({ messages })`).
     @property() accessor label: string | undefined;
-    @property({ attribute: false }) accessor onPrfOutput: PrfOutputHandler | undefined;
+    @property({ attribute: false }) accessor prfOutputHandler: PrfOutputHandler | undefined;
     @state() private accessor _status: 'idle' | 'busy' | 'added' = 'idle';
     @state() private accessor _error: string | null = null;
 
@@ -34,7 +34,7 @@ export class AuthStackPasskeyRegister extends LitElement
         this._error = null;
         try
         {
-            await authManager.registerPasskey(undefined, { onPrfOutput: this.onPrfOutput });
+            await authManager.registerPasskey(undefined, { prfOutputHandler: this.prfOutputHandler });
             this._status = 'added';
             this.dispatchEvent(new CustomEvent('authstack-passkey-added', { bubbles: true, composed: true }));
         }

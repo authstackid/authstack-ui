@@ -424,7 +424,7 @@ describe('passkey PRF output', () =>
             mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
             const browser = stubBrowser({});
 
-            await makeManager().registerPasskey(PROOF, { onPrfOutput: vi.fn() });
+            await makeManager().registerPasskey(PROOF, { prfOutputHandler: vi.fn() });
 
             const created = browser.create.mock.calls[0] as unknown as [CredentialCreationOptions];
             expect([...new Uint8Array(created[0].publicKey!.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
@@ -438,7 +438,7 @@ describe('passkey PRF output', () =>
             const seen: unknown[] = [];
 
             await manager.registerPasskey(PROOF, {
-                onPrfOutput: (output, credentialId) =>
+                prfOutputHandler: (output, credentialId) =>
                 {
                     seen.push({ output: outputOf(output), credentialId, signedIn: manager.isAuthenticated, requests: fetchMock.mock.calls.length });
                 },
@@ -453,7 +453,7 @@ describe('passkey PRF output', () =>
             mockBackend(PRF_CREATION_OPTIONS, jsonResponse({ accessToken: 'at-1' }));
             stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
 
-            await makeManager().registerPasskey(PROOF, { onPrfOutput: vi.fn() });
+            await makeManager().registerPasskey(PROOF, { prfOutputHandler: vi.fn() });
 
             const sent = (fetchMock.mock.calls[1][1] as RequestInit).body as string;
             expect(bodyOf(fetchMock, 1)).toMatchObject({ credential: { clientExtensionResults: { prf: { enabled: true } } } });
@@ -469,7 +469,7 @@ describe('passkey PRF output', () =>
             });
             const handler = vi.fn();
 
-            await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+            await makeManager().registerPasskey(PROOF, { prfOutputHandler: handler });
 
             expect(browser.get).toHaveBeenCalledOnce();
             const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
@@ -493,7 +493,7 @@ describe('passkey PRF output', () =>
             const handler = vi.fn();
             const manager = makeManager();
 
-            const result = await manager.registerPasskey(PROOF, { onPrfOutput: handler });
+            const result = await manager.registerPasskey(PROOF, { prfOutputHandler: handler });
 
             expect(result).toBe('signed-in');
             expect(manager.isAuthenticated).toBe(true);
@@ -508,7 +508,7 @@ describe('passkey PRF output', () =>
             manager.setTokens({ accessToken: 'existing' });
             const handler = vi.fn();
 
-            const result = await manager.registerPasskey(undefined, { onPrfOutput: handler });
+            const result = await manager.registerPasskey(undefined, { prfOutputHandler: handler });
 
             expect(result).toBe('added');
             expect(outputOf(handler.mock.calls[0][0])).toEqual(OUTPUT);
@@ -520,7 +520,7 @@ describe('passkey PRF output', () =>
             const browser = stubBrowser({ create: async () => withPrf(CREATED, { enabled: true, results: { first: bytes(...OUTPUT) } }) });
             const handler = vi.fn();
 
-            await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+            await makeManager().registerPasskey(PROOF, { prfOutputHandler: handler });
 
             const created = browser.create.mock.calls[0] as unknown as [CredentialCreationOptions];
             expect(created[0].publicKey!.extensions).toBeUndefined();
@@ -533,7 +533,7 @@ describe('passkey PRF output', () =>
             const browser = stubBrowser({});
             const handler = vi.fn();
 
-            const result = await makeManager().registerPasskey(PROOF, { onPrfOutput: handler });
+            const result = await makeManager().registerPasskey(PROOF, { prfOutputHandler: handler });
 
             expect(result).toBe('signed-in');
             expect(browser.get).not.toHaveBeenCalled();
@@ -558,7 +558,7 @@ describe('passkey PRF output', () =>
             mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
             const browser = stubBrowser({});
 
-            await makeManager().signInWithPasskey({ onPrfOutput: vi.fn() });
+            await makeManager().signInWithPasskey({ prfOutputHandler: vi.fn() });
 
             const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
             expect([...new Uint8Array(request.extensions!.prf!.eval!.first as ArrayBuffer)]).toEqual([...SALT]);
@@ -573,7 +573,7 @@ describe('passkey PRF output', () =>
             let finished = false;
 
             await manager.signInWithPasskey({
-                onPrfOutput: async (output, credentialId) =>
+                prfOutputHandler: async (output, credentialId) =>
                 {
                     seen.push({ output: outputOf(output), credentialId, signedIn: manager.isAuthenticated, requests: fetchMock.mock.calls.length });
                     await new Promise(resolve => setTimeout(resolve, 5));
@@ -591,7 +591,7 @@ describe('passkey PRF output', () =>
             stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
             const handler = vi.fn();
 
-            await makeManager().signInWithPasskey({ conditional: true, onPrfOutput: handler });
+            await makeManager().signInWithPasskey({ conditional: true, prfOutputHandler: handler });
 
             expect(outputOf(handler.mock.calls[0][0])).toEqual(OUTPUT);
         });
@@ -601,7 +601,7 @@ describe('passkey PRF output', () =>
             mockBackend(PRF_REQUEST_OPTIONS, jsonResponse({ accessToken: 'at-2' }), 'ch-2');
             stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
 
-            await makeManager().signInWithPasskey({ onPrfOutput: vi.fn() });
+            await makeManager().signInWithPasskey({ prfOutputHandler: vi.fn() });
 
             const sent = (fetchMock.mock.calls[1][1] as RequestInit).body as string;
             expect(bodyOf(fetchMock, 1)).toMatchObject({ credential: { clientExtensionResults: { prf: {} } } });
@@ -615,7 +615,7 @@ describe('passkey PRF output', () =>
             const handler = vi.fn();
             const manager = makeManager();
 
-            await manager.signInWithPasskey({ onPrfOutput: handler });
+            await manager.signInWithPasskey({ prfOutputHandler: handler });
 
             expect(manager.isAuthenticated).toBe(true);
             expect(handler).not.toHaveBeenCalled();
@@ -627,7 +627,7 @@ describe('passkey PRF output', () =>
             const browser = stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
             const handler = vi.fn();
 
-            await makeManager().signInWithPasskey({ onPrfOutput: handler });
+            await makeManager().signInWithPasskey({ prfOutputHandler: handler });
 
             const request = (browser.get.mock.calls[0] as unknown as [CredentialRequestOptions])[0].publicKey!;
             expect(request.extensions).toBeUndefined();
@@ -640,7 +640,7 @@ describe('passkey PRF output', () =>
             stubBrowser({ get: async () => withPrf(ASSERTED, { results: { first: bytes(...OUTPUT) } }) });
             const manager = makeManager();
 
-            await expect(manager.signInWithPasskey({ onPrfOutput: () => { throw new Error('vault is locked'); } }))
+            await expect(manager.signInWithPasskey({ prfOutputHandler: () => { throw new Error('vault is locked'); } }))
                 .rejects.toThrow('vault is locked');
 
             expect(manager.isAuthenticated).toBe(true);

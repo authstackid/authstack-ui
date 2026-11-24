@@ -199,16 +199,16 @@ describe('reauthOnResume', () =>
 
     it("hands the unlocking passkey's PRF output to the passkey item's handler", async () =>
     {
-        const onPrfOutput = vi.fn();
-        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        const prfOutputHandler = vi.fn();
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', prfOutputHandler }] });
         await signInWithPasskey();
         stubBrowser(async () => ASSERTED_WITH_PRF);
         stubBackend({ '/refresh': () => jsonResponse({}, 401), ...prfRoutes('at-2') });
 
         setVisibility('visible');
 
-        await vi.waitFor(() => expect(onPrfOutput).toHaveBeenCalledOnce());
-        const [output, credentialId] = onPrfOutput.mock.calls[0] as [Uint8Array, string];
+        await vi.waitFor(() => expect(prfOutputHandler).toHaveBeenCalledOnce());
+        const [output, credentialId] = prfOutputHandler.mock.calls[0] as [Uint8Array, string];
         expect([...output]).toEqual([7, 7, 7, 7]);
         expect(credentialId).toBe('AQID');
         expect(authManager.accessToken).toBe('at-2');
@@ -216,8 +216,8 @@ describe('reauthOnResume', () =>
 
     it('hands over nothing when the backend did not ask for PRF', async () =>
     {
-        const onPrfOutput = vi.fn();
-        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        const prfOutputHandler = vi.fn();
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', prfOutputHandler }] });
         await signInWithPasskey();
         stubBrowser(async () => ASSERTED_WITH_PRF);
         stubBackend({ '/refresh': () => jsonResponse({}, 401), ...passkeyRoutes('at-2') });
@@ -225,20 +225,20 @@ describe('reauthOnResume', () =>
         setVisibility('visible');
 
         await vi.waitFor(() => expect(authManager.accessToken).toBe('at-2'));
-        expect(onPrfOutput).not.toHaveBeenCalled();
+        expect(prfOutputHandler).not.toHaveBeenCalled();
     });
 
     it('keeps the page signed in when the PRF handler throws', async () =>
     {
-        const onPrfOutput = vi.fn(async () => { throw new Error('could not unseal the key'); });
-        configure({ ...CONFIG, signInItems: [{ id: 'passkey', onPrfOutput }] });
+        const prfOutputHandler = vi.fn(async () => { throw new Error('could not unseal the key'); });
+        configure({ ...CONFIG, signInItems: [{ id: 'passkey', prfOutputHandler }] });
         await signInWithPasskey();
         stubBrowser(async () => ASSERTED_WITH_PRF);
         stubBackend({ '/refresh': () => jsonResponse({}, 401), ...prfRoutes('at-2') });
 
         setVisibility('visible');
 
-        await vi.waitFor(() => expect(onPrfOutput).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect(prfOutputHandler).toHaveBeenCalledOnce());
         await settle();
         expect(authManager.isAuthenticated).toBe(true);
         expect(window.location.pathname).toBe('/');

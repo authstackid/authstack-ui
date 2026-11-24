@@ -40,7 +40,7 @@ export interface PrfOptions
 }
 
 /**
- * What `onPrfOutput` receives when a passkey signs the user in or is registered: the 32-byte output
+ * What `prfOutputHandler` receives when a passkey signs the user in or is registered: the 32-byte output
  * and the passkey's ID, base64url, as getPrfOutput takes it. The user is already signed in when it
  * runs, and it is awaited before the sign-in call resolves, so an app can finish sealing a key
  * before the page navigates away. Called only when the backend asks for PRF and the authenticator

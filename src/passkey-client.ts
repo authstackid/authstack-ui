@@ -66,7 +66,7 @@ export class PasskeyClient
 
     async register(
         proof?: { email: string; code: string },
-        options: { onPrfOutput?: PrfOutputHandler } = {},
+        options: { prfOutputHandler?: PrfOutputHandler } = {},
     ): Promise<PasskeyRegistration>
     {
         PasskeyClient._requirePasskeys();
@@ -102,16 +102,16 @@ export class PasskeyClient
 
         if (result) completeSignIn(this._session, result as TokenResponse, bytesToBase64Url(credential.rawId));
 
-        if (options.onPrfOutput)
+        if (options.prfOutputHandler)
         {
             const output = await PasskeyClient._prfOutputAtRegistration(credential, begin.options);
-            if (output) await options.onPrfOutput(output, bytesToBase64Url(credential.rawId));
+            if (output) await options.prfOutputHandler(output, bytesToBase64Url(credential.rawId));
         }
         return result ? 'signed-in' : 'added';
     }
 
     async signIn(
-        options: { conditional?: boolean; signal?: AbortSignal; onPrfOutput?: PrfOutputHandler; credentialId?: string } = {},
+        options: { conditional?: boolean; signal?: AbortSignal; prfOutputHandler?: PrfOutputHandler; credentialId?: string } = {},
     ): Promise<void>
     {
         PasskeyClient._requirePasskeys();
@@ -155,10 +155,10 @@ export class PasskeyClient
         completeSignIn(this._session, result as TokenResponse, credentialId);
 
         // Only when the backend asked for PRF, as at registration: with EnablePrf off nothing changes.
-        if (options.onPrfOutput && prfSaltOf(begin.options))
+        if (options.prfOutputHandler && prfSaltOf(begin.options))
         {
             const output = prfOutputOf(credential);
-            if (output) await options.onPrfOutput(output, bytesToBase64Url(credential.rawId));
+            if (output) await options.prfOutputHandler(output, bytesToBase64Url(credential.rawId));
         }
     }
 

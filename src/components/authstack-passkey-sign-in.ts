@@ -24,8 +24,8 @@ import { uniqueId } from './unique-id.js';
  *   device. That is sign-up for a new address, and the way back in for a known one whose devices
  *   are gone.
  *
- * With `EnablePrf` on the backend, `onPrfOutput` gets the passkey's PRF output after each sign-in
- * and sign-up, before the page moves on. It can also be set as `onPrfOutput` on the item in
+ * With `EnablePrf` on the backend, `prfOutputHandler` gets the passkey's PRF output after each sign-in
+ * and sign-up, before the page moves on. It can also be set as `prfOutputHandler` on the item in
  * `signInItems`, for the element <authstack-sign-in> renders.
  */
 @customElement('authstack-passkey-sign-in')
@@ -33,7 +33,7 @@ export class AuthStackPasskeySignIn extends LitElement
 {
     @property({ attribute: false }) accessor config: PasskeyConfig = { id: 'passkey' };
     @property({ type: Boolean, attribute: 'no-redirect' }) accessor noRedirect = false;
-    @property({ attribute: false }) accessor onPrfOutput: PrfOutputHandler | undefined;
+    @property({ attribute: false }) accessor prfOutputHandler: PrfOutputHandler | undefined;
     @state() private accessor _step: 'email' | 'code' = 'email';
     @state() private accessor _busy = false;
     @state() private accessor _email = '';
@@ -97,7 +97,7 @@ export class AuthStackPasskeySignIn extends LitElement
 
         try
         {
-            await authManager.signInWithPasskey({ conditional: true, signal: controller.signal, onPrfOutput: this.prfOutputHandler });
+            await authManager.signInWithPasskey({ conditional: true, signal: controller.signal, prfOutputHandler: this._resolvedPrfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -135,7 +135,7 @@ export class AuthStackPasskeySignIn extends LitElement
         this._error = null;
         try
         {
-            await authManager.signInWithPasskey({ onPrfOutput: this.prfOutputHandler });
+            await authManager.signInWithPasskey({ prfOutputHandler: this._resolvedPrfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -183,7 +183,7 @@ export class AuthStackPasskeySignIn extends LitElement
         this._error = null;
         try
         {
-            await authManager.registerPasskey({ email: this._email.trim(), code: this._code }, { onPrfOutput: this.prfOutputHandler });
+            await authManager.registerPasskey({ email: this._email.trim(), code: this._code }, { prfOutputHandler: this._resolvedPrfOutputHandler });
             this.signedIn();
         }
         catch (err)
@@ -204,9 +204,9 @@ export class AuthStackPasskeySignIn extends LitElement
         void this.updateComplete.then(() => this.startAutofill());
     }
 
-    private get prfOutputHandler(): PrfOutputHandler | undefined
+    private get _resolvedPrfOutputHandler(): PrfOutputHandler | undefined
     {
-        return this.onPrfOutput ?? this.config.onPrfOutput;
+        return this.prfOutputHandler ?? this.config.prfOutputHandler;
     }
 
     private signedIn(): void

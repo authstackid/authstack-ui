@@ -9,7 +9,7 @@ import { configure } from '../../src/config.js';
 import { authManager } from '../../src/auth-manager.js';
 import type { PrfOutputHandler } from '../../src/prf.js';
 
-// The passkey elements' onPrfOutput, from the click to the call. navigator.credentials is replaced
+// The passkey elements' prfOutputHandler, from the click to the call. navigator.credentials is replaced
 // whole, so no real WebAuthn prompt opens, and the backend is answered by a stubbed fetch.
 
 const OUTPUT = [9, 8, 7, 6];
@@ -60,7 +60,7 @@ describe('passkey PRF output', () =>
     const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
     let received: { output: number[]; credentialId: string } | undefined;
 
-    const onPrfOutput: PrfOutputHandler = (output, credentialId) =>
+    const prfOutputHandler: PrfOutputHandler = (output, credentialId) =>
     {
         received = { output: [...output], credentialId };
     };
@@ -89,7 +89,7 @@ describe('passkey PRF output', () =>
         });
     }
 
-    function configureApp(passkey: { id: 'passkey'; onPrfOutput?: PrfOutputHandler }): void
+    function configureApp(passkey: { id: 'passkey'; prfOutputHandler?: PrfOutputHandler }): void
     {
         configure({
             baseUrl: 'https://api.example.com/authstack',
@@ -124,7 +124,7 @@ describe('passkey PRF output', () =>
             '/passkey/login/complete': { status: 200, body: { accessToken: 'at' } },
         });
         const el = await fixture<AuthStackPasskeySignIn>(
-            html`<authstack-passkey-sign-in no-redirect .onPrfOutput=${onPrfOutput}></authstack-passkey-sign-in>`);
+            html`<authstack-passkey-sign-in no-redirect .prfOutputHandler=${prfOutputHandler}></authstack-passkey-sign-in>`);
 
         el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
         await waitUntil(() => received);
@@ -135,7 +135,7 @@ describe('passkey PRF output', () =>
 
     it('gives the output to the handler on the passkey item in signInItems', async () =>
     {
-        configureApp({ id: 'passkey', onPrfOutput });
+        configureApp({ id: 'passkey', prfOutputHandler });
         stubBackend({
             '/passkey/login/begin': { status: 200, body: { challengeId: 'ch', options: REQUEST_OPTIONS } },
             '/passkey/login/complete': { status: 200, body: { accessToken: 'at' } },
@@ -157,7 +157,7 @@ describe('passkey PRF output', () =>
             '/passkey/register/complete': { status: 204 },
         });
         const el = await fixture<AuthStackPasskeyRegister>(
-            html`<authstack-passkey-register .onPrfOutput=${onPrfOutput}></authstack-passkey-register>`);
+            html`<authstack-passkey-register .prfOutputHandler=${prfOutputHandler}></authstack-passkey-register>`);
 
         el.querySelector<HTMLButtonElement>('.authstack-passkey-register__btn')!.click();
         await waitUntil(() => received);
@@ -173,7 +173,7 @@ describe('passkey PRF output', () =>
             '/passkey/login/complete': { status: 200, body: { accessToken: 'at' } },
         });
         const el = await fixture<AuthStackPasskeySignIn>(
-            html`<authstack-passkey-sign-in no-redirect .onPrfOutput=${onPrfOutput}></authstack-passkey-sign-in>`);
+            html`<authstack-passkey-sign-in no-redirect .prfOutputHandler=${prfOutputHandler}></authstack-passkey-sign-in>`);
 
         el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
         await waitUntil(() => authManager.isAuthenticated);

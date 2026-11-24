@@ -222,7 +222,7 @@ export class AuthManager extends EventTarget
      * account, or a returning user getting back in on a new device. With neither it adds the
      * passkey to the signed-in user's account. Shows the browser's passkey prompt in between.
      *
-     * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
+     * When the backend asks for PRF (`EnablePrf`) and a `prfOutputHandler` is given, the handler gets the
      * passkey's output once the passkey is registered. An authenticator that returns only "PRF is
      * on" at creation costs one more prompt, for the output; if the person dismisses it the
      * registration still stands and the handler isn't called.
@@ -231,7 +231,7 @@ export class AuthManager extends EventTarget
      */
     registerPasskey(
         proof?: { email: string; code: string },
-        options: { onPrfOutput?: PrfOutputHandler } = {},
+        options: { prfOutputHandler?: PrfOutputHandler } = {},
     ): Promise<PasskeyRegistration>
     {
         return this._passkeys.register(proof, options);
@@ -247,7 +247,7 @@ export class AuthManager extends EventTarget
      * sign-in is completed: for a page that is signed in already and must not end up signed in as
      * someone else, such as one unlocking after its session expired on a shared device.
      *
-     * When the backend asks for PRF (`EnablePrf`) and an `onPrfOutput` is given, the handler gets the
+     * When the backend asks for PRF (`EnablePrf`) and a `prfOutputHandler` is given, the handler gets the
      * passkey's output once the user is signed in, and the returned promise waits for it.
      *
      * When the backend answers `passkey_unknown`, the browser is told that passkey is unknown, where
@@ -256,7 +256,7 @@ export class AuthManager extends EventTarget
      * Throws PasskeyError on failure (`wrong_passkey` when `credentialId` is given and another passkey answered).
      */
     signInWithPasskey(
-        options: { conditional?: boolean; signal?: AbortSignal; onPrfOutput?: PrfOutputHandler; credentialId?: string } = {},
+        options: { conditional?: boolean; signal?: AbortSignal; prfOutputHandler?: PrfOutputHandler; credentialId?: string } = {},
     ): Promise<void>
     {
         return this._passkeys.signIn(options);
