@@ -17,9 +17,10 @@ import { PASSKEY_ICON, passkeyFailureMessage } from './passkey-ui.js';
  *
  * - "Sign in with a passkey" opens the browser's own prompt. It can also use a passkey on a phone,
  *   by QR code.
- * - When the page has a field marked `autocomplete="… webauthn"`, as <authstack-sign-in> marks the
- *   magic link's email field, that field's autofill offers the passkeys this device holds
- *   (conditional UI): one tap and a biometric sign the person in, with nothing typed.
+ * - When the element's document or shadow root has a field marked `autocomplete="… webauthn"` as it
+ *   renders, as <authstack-sign-in> marks the magic link's email field, that field's autofill offers
+ *   the passkeys this device holds (conditional UI): one tap and a biometric sign the person in, with
+ *   nothing typed. A field drawn later needs `restartAutofill()` once it is there.
  *
  * With `EnablePrf` on the backend, `prfOutputHandler` gets the passkey's PRF output after each sign-in,
  * before the page moves on. It can also be set as `prfOutputHandler` on the item in `signInItems`,
@@ -56,6 +57,18 @@ export class AuthStackPasskeySignIn extends LitElement
     {
         super.disconnectedCallback();
         this.stopAutofill();
+    }
+
+    /**
+     * Starts the background request behind the autofill again, for a field marked
+     * `autocomplete="… webauthn"` that the page has drawn since this element rendered, or drawn
+     * again: <authstack-sign-in> calls it when its magic link's field comes back after "Send again".
+     * The request is looked for only when it starts, so without this a field that came later offers
+     * no passkeys until the page reloads.
+     */
+    restartAutofill(): void
+    {
+        void this.startAutofill();
     }
 
     // `failuresInARow` counts the failures of the starts before this one, when this start is a

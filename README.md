@@ -102,8 +102,9 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 | `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`. Use it when your own code does that |
 
 `<authstack-passkey-sign-in>` is the passkey sign-in on its own. `<authstack-sign-in>` draws it for a `passkey` item,
-so you place it yourself only to put it elsewhere. It offers passkeys in the autofill of any field on the page marked
-`autocomplete="username webauthn"`.
+so you place it yourself only to put it elsewhere. It offers passkeys in the autofill of a field marked
+`autocomplete="username webauthn"` in its own document or shadow root, there when it renders. A page that draws that
+field later calls its `restartAutofill()` once the field is in.
 
 ## The callback and registration routes
 

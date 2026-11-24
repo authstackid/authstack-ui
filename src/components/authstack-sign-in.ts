@@ -9,6 +9,7 @@ import { AUTHSTACK_MARK } from './brand-mark.js';
 import { messageWithStrong } from './message-html.js';
 import { uniqueId } from './unique-id.js';
 import './authstack-passkey-sign-in.js';
+import type { AuthStackPasskeySignIn } from './authstack-passkey-sign-in.js';
 
 const ICONS: Record<string, ReturnType<typeof html>> = {
     google: html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
@@ -124,6 +125,7 @@ export class AuthStackSignIn extends LitElement
     @state() private accessor _mlError: string | null = null;
     @query('.authstack-sign-in__ml-sent') private accessor _sentPanel!: HTMLElement | null;
     @query('.authstack-sign-in__ml-input') private accessor _mlField!: HTMLInputElement | null;
+    @query('authstack-passkey-sign-in') private accessor _passkey!: AuthStackPasskeySignIn | null;
 
     // Per instance, so the label of a second <authstack-sign-in> on the page names its own field.
     private readonly _mlEmailId = uniqueId('authstack-ml-email');
@@ -186,12 +188,21 @@ export class AuthStackSignIn extends LitElement
 
     // The "sent" panel takes the form's place, and "Send again" brings the form back. Focus follows
     // each, so a keyboard or a screen reader is where the change is, and the panel's text is read out.
+    // The field that comes back is the one the passkey autofill attaches to, so its request starts again:
+    // a restart while the panel was there, after the passkey prompt, found no field and stopped.
     protected override updated(changed: PropertyValues): void
     {
         if (!changed.has('_mlStatus')) return;
 
-        if (this._mlStatus === 'sent') this._sentPanel?.focus();
-        else if (changed.get('_mlStatus') === 'sent') this._mlField?.focus();
+        if (this._mlStatus === 'sent')
+        {
+            this._sentPanel?.focus();
+        }
+        else if (changed.get('_mlStatus') === 'sent')
+        {
+            this._mlField?.focus();
+            this._passkey?.restartAutofill();
+        }
     }
 
     private applyLicense(status: LicenseStatus | undefined): void

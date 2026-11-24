@@ -8,8 +8,9 @@ import { configure } from '../../src/config.js';
 import { authManager } from '../../src/auth-manager.js';
 
 // The passkey autofill is the background `navigator.credentials.get` behind a field marked
-// `autocomplete="… webauthn"`, the magic link's in <authstack-sign-in>. These tests stub the browser's side of it, so that a request can stay pending until it is aborted, fail
-// the way a browser does, or return a passkey the person picked, and count what is left open.
+// `autocomplete="… webauthn"`, the magic link's in <authstack-sign-in>. These tests stub the
+// browser's side of it, so that a request can stay pending until it is aborted, fail the way a
+// browser does, or return a passkey the person picked, and count what is left open.
 
 const BASE = 'https://api.example.com/authstack';
 
@@ -427,6 +428,35 @@ describe('passkey autofill', function ()
             expect(fields[0].getAttribute('autocomplete')).to.equal('username webauthn');
             expect(el.querySelectorAll('.authstack-passkey__sign-in').length).to.equal(1);
             expect(beginCalls).to.equal(1);
+        });
+
+        it('starts the autofill again when the link\'s field comes back after "Send again"', async () =>
+        {
+            // The autofill waits; the button's prompt is dismissed.
+            stubBrowser(options => options.mediation === 'conditional'
+                ? untilAborted(options)
+                : Promise.reject(new DOMException('Dismissed.', 'NotAllowedError')));
+            const el = await mountSignIn([{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'magic-link' }]);
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start');
+
+            // The link is sent, so the panel takes the field's place.
+            const field = el.querySelector<HTMLInputElement>('.authstack-sign-in__ml-input')!;
+            field.value = 'a@example.com';
+            field.dispatchEvent(new InputEvent('input'));
+            await el.updateComplete;
+            el.querySelector<HTMLFormElement>('form.authstack-sign-in__ml')!.requestSubmit();
+            await waitUntil(() => el.querySelector('.authstack-sign-in__ml-sent'), 'the link was not sent');
+
+            // The button's prompt is dismissed, and the restart after it finds no field.
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await waitUntil(() => beginCalls === 2 && browser.pending === 0, 'the button did not open its prompt');
+            await aTimeout(100);
+            expect(beginCalls).to.equal(2);
+
+            // "Send again" brings the field back, and the autofill with it.
+            el.querySelector<HTMLButtonElement>('.authstack-sign-in__ml-retry')!.click();
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start again');
+            expect(beginCalls).to.equal(3);
         });
 
         it('with social providers only, is the button, and starts no request', async () =>
