@@ -63,11 +63,15 @@ export class AuthStackPasskeySignIn extends LitElement
      * Starts the background request behind the autofill again, for a field marked
      * `autocomplete="… webauthn"` that the page has drawn since this element rendered, or drawn
      * again: <authstack-sign-in> calls it when its magic link's field comes back after "Send again".
-     * The request is looked for only when it starts, so without this a field that came later offers
-     * no passkeys until the page reloads.
+     * The field is looked for only when the request starts, so without this a field that came later
+     * offers no passkeys until the next start: a reload, or the button's prompt failing.
+     *
+     * Does nothing while the button's prompt is open: the browser runs one passkey request at a
+     * time, and the button starts the autofill again itself if its prompt fails.
      */
     restartAutofill(): void
     {
+        if (this._busy) return;
         void this.startAutofill();
     }
 

@@ -6,7 +6,8 @@ import { BrowserPasskeyError, PasskeyError } from './ceremony.js';
 
 /**
  * The wait before each restart, one per failure in a row. A failure after the last one leaves the
- * autofill stopped until the person starts it again with the button.
+ * autofill stopped until something starts it again: the person's button, or `restartAutofill()`,
+ * which <authstack-sign-in> calls when its magic link's field comes back.
  */
 export const AUTOFILL_RESTART_DELAYS_MS: readonly number[] = [1000, 2000, 4000];
 

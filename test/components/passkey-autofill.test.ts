@@ -384,6 +384,29 @@ describe('passkey autofill', function ()
         });
     });
 
+    describe('restartAutofill()', () =>
+    {
+        it('starts no request while the button\'s prompt is open', async () =>
+        {
+            // The autofill waits until it is aborted; the button's prompt stays open.
+            stubBrowser(options => options.mediation === 'conditional'
+                ? untilAborted(options)
+                : new Promise<never>(() => undefined));
+            const el = await mount();
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start');
+
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await waitUntil(() => beginCalls === 2 && browser.calls === 2, 'the button did not open its prompt');
+
+            el.restartAutofill();
+            await aTimeout(100);
+
+            expect(beginCalls).to.equal(2);
+            expect(browser.calls).to.equal(2);
+            expect(el.querySelector('.authstack-passkey__error')).to.equal(null);
+        });
+    });
+
     describe('with no field for it on the page', () =>
     {
         it('starts no request, and the button still signs in', async () =>
