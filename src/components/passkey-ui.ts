@@ -8,13 +8,9 @@ import { message, type MessageKey } from '../messages.js';
  * AuthManager names. The wording is the code's own message (`messages.ts`).
  */
 const PASSKEY_CODES: readonly MessageKey[] = [
-    'invalid_email',
-    'rate_limited',
-    'code_invalid',
     'challenge_invalid',
     'passkey_invalid',
     'passkey_unknown',
-    'registration_conflict',
     'sign_in_required',
     'passkey_not_found',
     'invalid_name',

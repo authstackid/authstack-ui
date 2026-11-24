@@ -10,17 +10,17 @@ let _checking = false;
  * Checks the session each time the page comes back to the foreground. A live session is renewed
  * and nothing shows. An expired one is answered with the passkey prompt when the last sign-in in
  * this browser was by passkey, limited to that passkey, and with `onSignInRequired` otherwise, or
- * when the prompt fails. With `onPrfOutput`, the passkey that unlocks the page hands over its PRF
+ * when the prompt fails. With `prfOutputHandler`, the passkey that unlocks the page hands over its PRF
  * output, as it does at a sign-in, so an app that seals a key with it gets the key back.
  * Replaces a watch already running, so configure() can call it again.
  */
-export function watchResume(onSignInRequired: () => void, onPrfOutput?: PrfOutputHandler): void
+export function watchResume(onSignInRequired: () => void, prfOutputHandler?: PrfOutputHandler): void
 {
     stopWatchingResume();
 
     const onVisibilityChange = (): void =>
     {
-        if (document.visibilityState === 'visible') void checkSession(onSignInRequired, onPrfOutput);
+        if (document.visibilityState === 'visible') void checkSession(onSignInRequired, prfOutputHandler);
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     _stopWatching = () => document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -32,7 +32,7 @@ export function stopWatchingResume(): void
     _stopWatching = undefined;
 }
 
-async function checkSession(onSignInRequired: () => void, onPrfOutput?: PrfOutputHandler): Promise<void>
+async function checkSession(onSignInRequired: () => void, prfOutputHandler?: PrfOutputHandler): Promise<void>
 {
     // Nobody is signed in on this page, so there is nothing to lock.
     if (_checking || !authManager.isAuthenticated) return;
@@ -46,7 +46,7 @@ async function checkSession(onSignInRequired: () => void, onPrfOutput?: PrfOutpu
     {
         // Only a refused session is an expired one. An offline phone or a backend fault says nothing
         // about whether the session lasted, so it doesn't send the person to sign in.
-        if (err instanceof RefreshError && err.status === 401) await unlock(onSignInRequired, onPrfOutput);
+        if (err instanceof RefreshError && err.status === 401) await unlock(onSignInRequired, prfOutputHandler);
     }
     finally
     {
@@ -54,7 +54,7 @@ async function checkSession(onSignInRequired: () => void, onPrfOutput?: PrfOutpu
     }
 }
 
-async function unlock(onSignInRequired: () => void, onPrfOutput?: PrfOutputHandler): Promise<void>
+async function unlock(onSignInRequired: () => void, prfOutputHandler?: PrfOutputHandler): Promise<void>
 {
     // Only the passkey this page was signed in with: on a shared device another person's passkey would
     // otherwise unlock a page that is still showing the first person's data, signed in as the second.
@@ -63,7 +63,7 @@ async function unlock(onSignInRequired: () => void, onPrfOutput?: PrfOutputHandl
     {
         try
         {
-            await authManager.signInWithPasskey({ credentialId, onPrfOutput });
+            await authManager.signInWithPasskey({ credentialId, prfOutputHandler });
             return;
         }
         catch

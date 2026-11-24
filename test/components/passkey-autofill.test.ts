@@ -1,13 +1,16 @@
 import { fixture, expect, html, aTimeout, waitUntil } from '@open-wc/testing';
 import '../../src/components/authstack-passkey-sign-in.js';
+import '../../src/components/authstack-sign-in.js';
 import type { AuthStackPasskeySignIn } from '../../src/components/authstack-passkey-sign-in.js';
+import type { AuthStackSignIn } from '../../src/components/authstack-sign-in.js';
 import { AUTOFILL_RESTART_DELAYS_MS } from '../../src/autofill-policy.js';
 import { configure } from '../../src/config.js';
 import { authManager } from '../../src/auth-manager.js';
 
-// The passkey autofill is the background `navigator.credentials.get` behind the email field. These
-// tests stub the browser's side of it, so that a request can stay pending until it is aborted, fail
-// the way a browser does, or return a passkey the person picked, and count what is left open.
+// The passkey autofill is the background `navigator.credentials.get` behind a field marked
+// `autocomplete="… webauthn"`, the magic link's in <authstack-sign-in>. These tests stub the
+// browser's side of it, so that a request can stay pending until it is aborted, fail the way a
+// browser does, or return a passkey the person picked, and count what is left open.
 
 const BASE = 'https://api.example.com/authstack';
 
@@ -125,9 +128,15 @@ describe('passkey autofill', function ()
         return options => requests++ === 0 ? Promise.resolve(pickedPasskey()) : untilAborted(options);
     }
 
-    async function mount(): Promise<AuthStackPasskeySignIn>
+    /** The element beside a field the autofill attaches to, as <authstack-sign-in> draws the magic link's. */
+    async function mount(redirect = false): Promise<AuthStackPasskeySignIn>
     {
-        return fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
+        const page = await fixture<HTMLElement>(redirect
+            ? html`<div><input type="email" autocomplete="username webauthn"><authstack-passkey-sign-in></authstack-passkey-sign-in></div>`
+            : html`<div><input type="email" autocomplete="username webauthn"><authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in></div>`);
+        const el = page.querySelector('authstack-passkey-sign-in')!;
+        await el.updateComplete;
+        return el;
     }
 
     beforeEach(() =>
@@ -174,7 +183,7 @@ describe('passkey autofill', function ()
                 stubBrowser(pickOnce());
 
                 // Without no-redirect: this component navigates on its own.
-                await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in></authstack-passkey-sign-in>`);
+                await mount(true);
 
                 await waitUntil(() => window.location.pathname === lands, `the page did not go to ${lands}`, { timeout: 3000 });
             });
@@ -316,26 +325,6 @@ describe('passkey autofill', function ()
             // The first run, the button's own request, then a start and its restarts.
             expect(beginCalls).to.equal(RESTARTS + 1 + 1 + RESTARTS + 1);
         });
-
-        it('counts afresh when the email step comes back', async () =>
-        {
-            const el = await mount();
-            await aTimeout(400);
-
-            const emailInput = el.querySelector<HTMLInputElement>('input[type="email"]')!;
-            emailInput.value = 'a@example.com';
-            emailInput.dispatchEvent(new InputEvent('input'));
-            await el.updateComplete;
-            el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-            await waitUntil(() => el.querySelector('.authstack-passkey__input--code'), 'the code step did not open', { timeout: 5000 });
-            const back = [...el.querySelectorAll<HTMLButtonElement>('.authstack-passkey__link')]
-                .find(button => button.textContent?.includes('Use a different email'))!;
-            back.click();
-            await aTimeout(400);
-
-            expect(requestedDelays).to.deep.equal([...AUTOFILL_RESTART_DELAYS_MS, ...AUTOFILL_RESTART_DELAYS_MS]);
-            expect(beginCalls).to.equal((RESTARTS + 1) * 2);
-        });
     });
 
     describe('when the browser says a request is already pending', () =>
@@ -395,24 +384,120 @@ describe('passkey autofill', function ()
         });
     });
 
-    describe('when the person moves on to the code step during start-up', () =>
+    describe('restartAutofill()', () =>
     {
-        it('starts no request', async () =>
+        it('starts no request while the button\'s prompt is open', async () =>
         {
-            const answered = deferred<boolean>();
-            PublicKeyCredential.isConditionalMediationAvailable = () => answered.promise;
-
+            // The autofill waits until it is aborted; the button's prompt stays open.
+            stubBrowser(options => options.mediation === 'conditional'
+                ? untilAborted(options)
+                : new Promise<never>(() => undefined));
             const el = await mount();
-            const emailInput = el.querySelector<HTMLInputElement>('input[type="email"]')!;
-            emailInput.value = 'a@example.com';
-            emailInput.dispatchEvent(new InputEvent('input'));
-            await el.updateComplete;
-            el.querySelector<HTMLFormElement>('form.authstack-passkey')!.requestSubmit();
-            await waitUntil(() => el.querySelector('.authstack-passkey__input--code'));
-            answered.resolve(true);
-            await aTimeout(50);
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start');
+
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await waitUntil(() => beginCalls === 2 && browser.calls === 2, 'the button did not open its prompt');
+
+            el.restartAutofill();
+            await aTimeout(100);
+
+            expect(beginCalls).to.equal(2);
+            expect(browser.calls).to.equal(2);
+            expect(el.querySelector('.authstack-passkey__error')).to.equal(null);
+        });
+    });
+
+    describe('with no field for it on the page', () =>
+    {
+        it('starts no request, and the button still signs in', async () =>
+        {
+            stubBrowser(pickOnce());
+
+            const el = await fixture<AuthStackPasskeySignIn>(html`<authstack-passkey-sign-in no-redirect></authstack-passkey-sign-in>`);
+            await aTimeout(100);
 
             expect(beginCalls).to.equal(0);
+            expect(browser.calls).to.equal(0);
+
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await waitUntil(() => authManager.isAuthenticated, 'the button did not sign in');
+            expect(beginCalls).to.equal(1);
+        });
+    });
+
+    describe('inside <authstack-sign-in>', () =>
+    {
+        async function mountSignIn(signInItems: Parameters<typeof configure>[0]['signInItems']): Promise<AuthStackSignIn>
+        {
+            configure({
+                baseUrl: BASE,
+                mode: 'spa',
+                redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard' },
+                signInItems,
+            });
+            const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
+            await el.querySelector<AuthStackPasskeySignIn>('authstack-passkey-sign-in')?.updateComplete;
+            return el;
+        }
+
+        it('with a magic link, offers passkeys in the link\'s field, the only email field', async () =>
+        {
+            const el = await mountSignIn([{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'magic-link' }]);
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start');
+
+            const fields = el.querySelectorAll('input');
+            expect(fields.length).to.equal(1);
+            expect(fields[0].classList.contains('authstack-sign-in__ml-input')).to.equal(true);
+            expect(fields[0].getAttribute('autocomplete')).to.equal('username webauthn');
+            expect(el.querySelectorAll('.authstack-passkey__sign-in').length).to.equal(1);
+            expect(beginCalls).to.equal(1);
+        });
+
+        it('starts the autofill again when the link\'s field comes back after "Send again"', async () =>
+        {
+            // The autofill waits; the button's prompt is dismissed.
+            stubBrowser(options => options.mediation === 'conditional'
+                ? untilAborted(options)
+                : Promise.reject(new DOMException('Dismissed.', 'NotAllowedError')));
+            const el = await mountSignIn([{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'magic-link' }]);
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start');
+
+            // The link is sent, so the panel takes the field's place.
+            const field = el.querySelector<HTMLInputElement>('.authstack-sign-in__ml-input')!;
+            field.value = 'a@example.com';
+            field.dispatchEvent(new InputEvent('input'));
+            await el.updateComplete;
+            el.querySelector<HTMLFormElement>('form.authstack-sign-in__ml')!.requestSubmit();
+            await waitUntil(() => el.querySelector('.authstack-sign-in__ml-sent'), 'the link was not sent');
+
+            // The button's prompt is dismissed, and the restart after it finds no field.
+            el.querySelector<HTMLButtonElement>('.authstack-passkey__sign-in')!.click();
+            await waitUntil(() => beginCalls === 2 && browser.pending === 0, 'the button did not open its prompt');
+            await aTimeout(100);
+            expect(beginCalls).to.equal(2);
+
+            // "Send again" brings the field back, and the autofill with it.
+            el.querySelector<HTMLButtonElement>('.authstack-sign-in__ml-retry')!.click();
+            await waitUntil(() => browser.pending === 1, 'the autofill did not start again');
+            expect(beginCalls).to.equal(3);
+        });
+
+        it('with social providers only, is the button, and starts no request', async () =>
+        {
+            const el = await mountSignIn([{ id: 'google', label: 'Google' }, { id: 'passkey' }]);
+            await aTimeout(100);
+
+            expect(el.querySelectorAll('input').length).to.equal(0);
+            expect(el.querySelectorAll('.authstack-passkey__sign-in').length).to.equal(1);
+            expect(beginCalls).to.equal(0);
+            expect(browser.calls).to.equal(0);
+        });
+
+        it('without a passkey item, leaves the link\'s field to email autofill', async () =>
+        {
+            const el = await mountSignIn([{ id: 'magic-link' }]);
+
+            expect(el.querySelector('.authstack-sign-in__ml-input')?.getAttribute('autocomplete')).to.equal('email');
             expect(browser.calls).to.equal(0);
         });
     });

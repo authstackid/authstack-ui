@@ -6,7 +6,7 @@
  * the backend's error codes, and the outcomes the browser reports for a passkey. Any other text has
  * a key of its own, `<component>.<what>`; a dot never appears in a code, so the two cannot meet.
  *
- * A `{name}` in a text stands for a value only the component has, such as the email address a code
+ * A `{name}` in a text stands for a value only the component has, such as the email address a link
  * was sent to. Texts are plain text, never HTML.
  */
 export const DEFAULT_MESSAGES = {
@@ -32,16 +32,14 @@ export const DEFAULT_MESSAGES = {
     // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
     link_expired: 'This sign-in link has expired or was already used. Please request a new one.',
 
+    // ── A magic link the backend refused to send (<authstack-sign-in>) ──
+    invalid_email: 'Enter a valid email address.',
+
     // ── A failed passkey step, by PasskeyError's code (the passkey components) ──
 
-    // Also the magic-link form's wording for an address the backend refused.
-    invalid_email: 'Enter a valid email address.',
-    rate_limited: 'Too many codes for this address. Try again later.',
-    code_invalid: 'That code is wrong or has expired. Check it, or send a new one.',
     challenge_invalid: 'That took too long. Please try again.',
     passkey_invalid: 'That passkey could not be verified. Please try again.',
     passkey_unknown: 'That passkey is not registered here. Sign in another way, then add a new one.',
-    registration_conflict: 'Something changed while you were signing up. Please start again.',
     sign_in_required: 'Sign in first.',
     passkey_not_found: 'That passkey was already removed.',
     invalid_name: 'Use 1 to 64 characters for the name.',
@@ -71,7 +69,6 @@ export const DEFAULT_MESSAGES = {
     'magic_link.label': 'Email',
     'magic_link.placeholder': 'you@example.com',
     'magic_link.submit': 'Send sign-in link',
-    // The magic link's send limit has its own wording: `rate_limited` is about the passkey's codes.
     'magic_link.rate_limited': 'Too many sign-in links for this address. Try again later.',
     'magic_link.failed': 'Something went wrong. Please try again.',
     'magic_link.sent_title': 'Check your inbox',
@@ -91,14 +88,6 @@ export const DEFAULT_MESSAGES = {
 
     // ── <authstack-passkey-sign-in> ──
     'passkey.sign_in': 'Sign in with a passkey',
-    'passkey.email_label': 'Email',
-    'passkey.email_placeholder': 'you@example.com',
-    'passkey.continue': 'Continue with email',
-    'passkey.code_sent': 'We sent a 6-digit code to {email}. Enter it to create a passkey on this device.',
-    'passkey.code_label': 'Code',
-    'passkey.create': 'Create passkey',
-    'passkey.send_new_code': 'Send a new code',
-    'passkey.change_email': 'Use a different email',
     // Any code the list above has no wording for, and any failure that is not a PasskeyError.
     'passkey.failed': 'Something went wrong. Please try again.',
 

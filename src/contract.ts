@@ -22,7 +22,6 @@ export type ErrorCode =
     | 'registration_conflict'
     | 'rate_limited'
     | 'user_locked'
-    | 'code_invalid'
     | 'challenge_invalid'
     | 'passkey_invalid'
     | 'passkey_unknown'

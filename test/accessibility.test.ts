@@ -4,7 +4,6 @@ import '../src/components/authstack-passkey-sign-in.js';
 import '../src/components/authstack-register.js';
 import '../src/components/authstack-sign-in.js';
 import type { AuthStackDeviceManager } from '../src/components/authstack-device-manager.js';
-import type { AuthStackPasskeySignIn } from '../src/components/authstack-passkey-sign-in.js';
 import type { AuthStackSignIn } from '../src/components/authstack-sign-in.js';
 import { authManager } from '../src/auth-manager.js';
 import { configure } from '../src/config.js';
@@ -95,50 +94,10 @@ describe('the magic-link form', () =>
     });
 });
 
-// ── the passkey code step ─────────────────────────────────────────────────────
+// ── the passkey sign-in ───────────────────────────────────────────────────────
 
-describe('the passkey code step', () =>
+describe('the passkey sign-in', () =>
 {
-    async function openCodeStep(): Promise<AuthStackPasskeySignIn>
-    {
-        vi.stubGlobal('fetch', vi.fn(async () => noContent()));
-        const el = document.createElement('authstack-passkey-sign-in');
-        el.setAttribute('no-redirect', '');
-        document.body.append(el);
-        await el.updateComplete;
-
-        const input = el.querySelector<HTMLInputElement>('input[type="email"]')!;
-        input.value = 'ada@example.com';
-        input.dispatchEvent(new InputEvent('input', { bubbles: true }));
-        await el.updateComplete;
-        el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await flush();
-        await el.updateComplete;
-        return el;
-    }
-
-    it('moves focus to the code field, described by where the code was sent', async () =>
-    {
-        const el = await openCodeStep();
-
-        const code = el.querySelector<HTMLInputElement>('.authstack-passkey__input--code')!;
-        expect(document.activeElement).toBe(code);
-        const hint = el.querySelector(`#${code.getAttribute('aria-describedby')}`);
-        expect(hint?.textContent).toContain('ada@example.com');
-    });
-
-    it('moves focus back to the email field for a different email', async () =>
-    {
-        const el = await openCodeStep();
-
-        const links = [...el.querySelectorAll<HTMLButtonElement>('.authstack-passkey__link')];
-        links.find(b => b.textContent?.includes('different email'))!.click();
-        await flush();
-        await el.updateComplete;
-
-        expect(document.activeElement).toBe(el.querySelector('input[type="email"]'));
-    });
-
     it('takes no focus when the page loads', async () =>
     {
         vi.stubGlobal('fetch', vi.fn(async () => noContent()));
@@ -176,15 +135,6 @@ describe('two components of one kind on a page', () =>
     it('<authstack-sign-in> keeps each magic-link label on its own field', async () =>
     {
         const [first, second] = [document.createElement('authstack-sign-in'), document.createElement('authstack-sign-in')];
-        document.body.append(first, second);
-        await Promise.all([first.updateComplete, second.updateComplete]);
-
-        expectOwnFields(first, second);
-    });
-
-    it('<authstack-passkey-sign-in> keeps each label on its own field, in both steps', async () =>
-    {
-        const [first, second] = [document.createElement('authstack-passkey-sign-in'), document.createElement('authstack-passkey-sign-in')];
         document.body.append(first, second);
         await Promise.all([first.updateComplete, second.updateComplete]);
 

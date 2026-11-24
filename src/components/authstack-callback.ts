@@ -43,8 +43,9 @@ type CallbackConfig = NonNullable<ReturnType<typeof getConfig>>;
 type SignInItem = CallbackConfig['signInItems'][number];
 
 /**
- * An OAuth provider, which a button here can start. Dividers are layout hints, and the magic-link and
- * passkey items each need a form this screen does not host: the way back to sign-in covers them.
+ * An OAuth provider, which a button here can start. Dividers are layout hints, the magic-link item
+ * needs a form this screen does not host, and the passkey item its own element and prompt: the way
+ * back to sign-in covers both.
  */
 function isOAuthProvider(item: SignInItem): item is ProviderConfig
 {
