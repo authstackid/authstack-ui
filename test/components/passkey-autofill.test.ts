@@ -427,7 +427,7 @@ describe('passkey autofill', function ()
 
     describe('inside <authstack-sign-in>', () =>
     {
-        async function mountSignIn(signInItems: Parameters<typeof configure>[0]['signInItems']): Promise<AuthStackSignIn>
+        async function mountSignIn(signInItems: Parameters<typeof configure>[0]['signInItems'], redirect = false): Promise<AuthStackSignIn>
         {
             configure({
                 baseUrl: BASE,
@@ -435,7 +435,7 @@ describe('passkey autofill', function ()
                 redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard' },
                 signInItems,
             });
-            const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in no-redirect></authstack-sign-in>`);
+            const el = await fixture<AuthStackSignIn>(html`<authstack-sign-in ?no-redirect=${!redirect}></authstack-sign-in>`);
             await el.querySelector<AuthStackPasskeySignIn>('authstack-passkey-sign-in')?.updateComplete;
             return el;
         }
@@ -499,6 +499,41 @@ describe('passkey autofill', function ()
 
             expect(el.querySelector('.authstack-sign-in__ml-input')?.getAttribute('autocomplete')).to.equal('email');
             expect(browser.calls).to.equal(0);
+        });
+
+        describe('after a passkey sign-in', () =>
+        {
+            const originalUrl = window.location.href;
+            const items: Parameters<typeof configure>[0]['signInItems'] = [{ id: 'passkey' }, { type: 'divider', label: 'or' }, { id: 'magic-link' }];
+
+            beforeEach(() =>
+            {
+                stubBackend({ complete: async () => answer(200, { accessToken: 'at', redirectUrl: '/onboarding' }) });
+                stubBrowser(pickOnce());
+            });
+
+            afterEach(() =>
+            {
+                history.replaceState(null, '', originalUrl);
+            });
+
+            it('stays on the page when the sign-in has no-redirect', async () =>
+            {
+                const before = window.location.pathname;
+
+                await mountSignIn(items);
+                await waitUntil(() => authManager.isAuthenticated, 'the autofill did not sign in');
+                await aTimeout(100);
+
+                expect(window.location.pathname).to.equal(before);
+            });
+
+            it('goes to the destination the hook chose when the sign-in has no no-redirect', async () =>
+            {
+                await mountSignIn(items, true);
+
+                await waitUntil(() => window.location.pathname === '/onboarding', 'the page did not go to /onboarding', { timeout: 3000 });
+            });
         });
     });
 });

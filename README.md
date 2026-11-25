@@ -99,7 +99,7 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 
 | Attribute | |
 |---|---|
-| `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`. Use it when your own code does that |
+| `no-redirect` | Does not send an already signed-in person on to `redirects.signedIn`, and the passkey sign-in it draws for a `passkey` item does not navigate after signing the person in. Use it when your own code does that |
 
 `<authstack-passkey-sign-in>` is the passkey sign-in on its own. `<authstack-sign-in>` draws it for a `passkey` item,
 so you place it yourself only to put it elsewhere. It offers passkeys in the autofill of a field marked
