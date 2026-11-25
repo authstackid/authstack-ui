@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { navigate } from '../src/navigate.js';
+import { followRouteLink, navigate, routeHref } from '../src/navigate.js';
 
 beforeEach(() => history.pushState(null, '', '/callback'));
 
@@ -103,5 +103,77 @@ describe('navigate in mpa mode', () =>
 
         expect(fake.replace).toHaveBeenCalledWith('/dashboard');
         expect(fake.href).toBe('');
+    });
+});
+
+describe('routeHref', () =>
+{
+    it.each(['spa', 'mpa'] as const)('is the route as written in %s mode', mode =>
+    {
+        expect(routeHref('/sign-in', mode)).toBe('/sign-in');
+    });
+
+    it.each(['/sign-in', '#/sign-in'])('is this page with %s in its fragment in hash mode', path =>
+    {
+        expect(routeHref(path, 'hash')).toBe(`${location.origin}/callback#/sign-in`);
+    });
+
+    it('stays on this page in hash mode when the document has a base href', () =>
+    {
+        document.head.innerHTML = '<base href="/elsewhere/">';
+
+        const href = routeHref('/sign-in', 'hash');
+
+        document.head.innerHTML = '';
+        expect(href).toBe(`${location.origin}/callback#/sign-in`);
+    });
+});
+
+describe('followRouteLink', () =>
+{
+    function click(init: MouseEventInit = {}): MouseEvent
+    {
+        return new MouseEvent('click', { button: 0, cancelable: true, ...init });
+    }
+
+    it('takes a plain click to the route in hash mode', () =>
+    {
+        const e = click();
+
+        followRouteLink(e, '/sign-in', 'hash');
+
+        expect(e.defaultPrevented).toBe(true);
+        expect(location.pathname).toBe('/callback');
+        expect(location.hash).toBe('#/sign-in');
+    });
+
+    it('pushes a plain click in spa mode and tells the router', () =>
+    {
+        const popstate = vi.fn();
+        window.addEventListener('popstate', popstate);
+        const e = click();
+
+        followRouteLink(e, '/sign-in', 'spa');
+
+        window.removeEventListener('popstate', popstate);
+        expect(e.defaultPrevented).toBe(true);
+        expect(location.pathname).toBe('/sign-in');
+        expect(popstate).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['the middle button', { button: 1 }],
+        ['Ctrl', { ctrlKey: true }],
+        ['Cmd', { metaKey: true }],
+        ['Shift', { shiftKey: true }],
+        ['Alt', { altKey: true }],
+    ])('leaves a click with %s to the browser', (_, init: MouseEventInit) =>
+    {
+        const e = click(init);
+
+        followRouteLink(e, '/sign-in', 'hash');
+
+        expect(e.defaultPrevented).toBe(false);
+        expect(location.hash).toBe('');
     });
 });
