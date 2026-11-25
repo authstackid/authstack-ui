@@ -370,6 +370,30 @@ describe('signInWithPasskey', () =>
         expect(error.code).toBe('passkey_invalid');
         expect(error).not.toBeInstanceOf(BrowserPasskeyError);
     });
+
+    it.each([
+        ['an empty object', () => jsonResponse({})],
+        ['an empty token', () => jsonResponse({ accessToken: '' })],
+        ['pending', () => jsonResponse({ status: 'pending', accessToken: 'at-2' })],
+        ['a 204', () => ({ ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response)],
+    ])('does not sign in when the complete answers a 2xx that is %s', async (_name, complete) =>
+    {
+        fetchMock.mockReset()
+            .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS }))
+            .mockResolvedValueOnce(complete());
+        stubBrowser({});
+        // Earlier sign-ins in this file left their passkey's id behind.
+        localStorage.clear();
+        const manager = makeManager();
+
+        const error = await manager.signInWithPasskey().catch(e => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error).toMatchObject({ code: 'passkey_failed', message: 'The server did not complete the sign-in.' });
+        expect(manager.isAuthenticated).toBe(false);
+        expect(manager.accessToken).toBeNull();
+        expect(manager.lastPasskeyCredentialId).toBeNull();
+    });
 });
 
 // ── PRF at registration and sign-in ───────────────────────────────────────────
@@ -714,6 +738,65 @@ describe('managing passkeys', () =>
 
         expect(headerOf(fetchMock, 0, 'Authorization')).toBeNull();
         expect((fetchMock.mock.calls[0][1] as RequestInit).credentials).toBe('include');
+    });
+});
+
+// ── An answer that is not AuthStack's ────────────────────────────────────────
+
+describe('a passkey answer that is not AuthStack\'s JSON', () =>
+{
+    // What a dev server sends for a route it doesn't know: a 200 with a page, not JSON.
+    const htmlPage = (): Response => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'Content-Type': 'text/html' }),
+        json: async () => { throw new SyntaxError('Unexpected token < in JSON at position 0'); },
+    } as unknown as Response);
+
+    const signInBegin = (): Response => jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS });
+
+    function signedInManager(): AuthManager
+    {
+        const manager = makeManager();
+        manager.setTokens({ accessToken: 'at-1' });
+        return manager;
+    }
+
+    it.each([
+        ['the sign-in\'s begin', () => [htmlPage()], (m: AuthManager) => m.signInWithPasskey()],
+        ['the sign-in\'s complete', () => [signInBegin(), htmlPage()], (m: AuthManager) => m.signInWithPasskey()],
+        ['the registration\'s begin', () => [htmlPage()], (m: AuthManager) => m.registerPasskey()],
+        ['the list of passkeys', () => [htmlPage()], (m: AuthManager) => m.listPasskeys()],
+    ])('rejects with passkey_failed and the note about baseUrl when a page answers %s', async (_name, responses, call) =>
+    {
+        const fetchMock = vi.fn();
+        for (const response of responses()) fetchMock.mockResolvedValueOnce(response);
+        vi.stubGlobal('fetch', fetchMock);
+        stubBrowser({});
+
+        const error = await call(signedInManager()).then(() => undefined, (e: unknown) => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error).toMatchObject({ code: 'passkey_failed', message: expect.stringContaining('Check that baseUrl points at AuthStack') });
+    });
+
+    it('rejects with passkey_failed for JSON that is not an object', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(null)));
+        stubBrowser({});
+
+        await expect(makeManager().signInWithPasskey()).rejects.toMatchObject({ code: 'passkey_failed' });
+    });
+
+    it('does not take the page for an unlicensed AuthStack', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(htmlPage()));
+        stubBrowser({});
+        const manager = makeManager();
+
+        await manager.signInWithPasskey().catch(() => undefined);
+
+        expect(manager.licenseStatus).toBeUndefined();
     });
 });
 

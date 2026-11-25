@@ -43,8 +43,16 @@ const PASSKEY_SIGN_IN_KEY = 'authstack_passkey_sign_in';
  * The JSON body of a 2xx answer, or an Error when it is not an object. The license is recorded
  * only once the body has read: a 2xx that is not JSON, such as a dev server's HTML page, did not
  * come from AuthStack, and the license header missing from it says nothing about the license.
+ *
+ * @param unreadable makes the error for a body that is not an object from the note for the
+ *   developer: a plain Error, unless the caller's calls all reject with one kind, as the passkey
+ *   calls do with PasskeyError
  */
-export async function readAnswer<T extends object>(res: Response, license: LicenseTracker): Promise<T>
+export async function readAnswer<T extends object>(
+    res: Response,
+    license: LicenseTracker,
+    unreadable: (note: string) => Error = note => new Error(note),
+): Promise<T>
 {
     let data: unknown;
     try
@@ -53,9 +61,9 @@ export async function readAnswer<T extends object>(res: Response, license: Licen
     }
     catch
     {
-        throw new Error(UNREADABLE_ANSWER);
+        throw unreadable(UNREADABLE_ANSWER);
     }
-    if (typeof data !== 'object' || data === null) throw new Error(UNREADABLE_ANSWER);
+    if (typeof data !== 'object' || data === null) throw unreadable(UNREADABLE_ANSWER);
 
     license.record(res);
     return data as T;
@@ -63,11 +71,13 @@ export async function readAnswer<T extends object>(res: Response, license: Licen
 
 // A sign-in or a refresh is complete when the answer holds the access token or says it is in the
 // cookie, and its status, when it has one, is `ok`. A `pending` or `failed` in a 200 is not a session.
-export function requireCompleted(data: object): void
+// `incomplete` makes the error from the `server.incomplete` text: a plain Error, unless the caller's
+// calls all reject with one kind, as the passkey calls do with PasskeyError.
+export function requireCompleted(data: object, incomplete: (text: string) => Error = text => new Error(text)): void
 {
     const { status, accessToken, accessTokenInCookie } = data as { status?: unknown; accessToken?: unknown; accessTokenInCookie?: unknown };
     const delivered = accessTokenInCookie === true || (typeof accessToken === 'string' && accessToken !== '');
-    if (!delivered || (status !== undefined && status !== 'ok')) throw new Error(message('server.incomplete'));
+    if (!delivered || (status !== undefined && status !== 'ok')) throw incomplete(message('server.incomplete'));
 }
 
 /**
