@@ -71,11 +71,13 @@ export async function readAnswer<T extends object>(
 
 // A sign-in or a refresh is complete when the answer holds the access token or says it is in the
 // cookie, and its status, when it has one, is `ok`. A `pending` or `failed` in a 200 is not a session.
-export function requireCompleted(data: object): void
+// `incomplete` makes the error from the `server.incomplete` text: a plain Error, unless the caller's
+// calls all reject with one kind, as the passkey calls do with PasskeyError.
+export function requireCompleted(data: object, incomplete: (text: string) => Error = text => new Error(text)): void
 {
     const { status, accessToken, accessTokenInCookie } = data as { status?: unknown; accessToken?: unknown; accessTokenInCookie?: unknown };
     const delivered = accessTokenInCookie === true || (typeof accessToken === 'string' && accessToken !== '');
-    if (!delivered || (status !== undefined && status !== 'ok')) throw new Error(message('server.incomplete'));
+    if (!delivered || (status !== undefined && status !== 'ok')) throw incomplete(message('server.incomplete'));
 }
 
 /**

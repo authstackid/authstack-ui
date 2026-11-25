@@ -9,7 +9,7 @@ import type {
 import type { LicenseTracker } from './license.js';
 import { getPrfOutput, prfOutputOf, type PrfOutputHandler } from './prf.js';
 import type { AuthSession } from './session.js';
-import { completeSignIn, readAnswer } from './token-answers.js';
+import { completeSignIn, readAnswer, requireCompleted } from './token-answers.js';
 import {
     assertionToJson,
     base64UrlToBytes,
@@ -98,7 +98,7 @@ export class PasskeyClient
         if (options.credentialId && credentialId !== options.credentialId)
             throw new PasskeyError('wrong_passkey', 'That passkey is not the one this page was signed in with.');
 
-        let result: unknown;
+        let result: object | null;
         try
         {
             result = await this._post('/passkey/login/complete', {
@@ -115,6 +115,10 @@ export class PasskeyClient
                 signalUnknownCredential(begin.options.rpId ?? location.hostname, credentialId);
             throw err;
         }
+
+        // A 2xx with no token in it, or a 204 with no body at all, is no sign-in, as for the other
+        // sign-ins: the page would otherwise count as signed in with no access token.
+        requireCompleted(result ?? {}, text => new PasskeyError('passkey_failed', text));
         completeSignIn(this._session, result as TokenResponse, credentialId);
 
         // Only when the backend asked for PRF, as at registration: with EnablePrf off nothing changes.
@@ -189,7 +193,7 @@ export class PasskeyClient
     }
 
     /** POSTs to a passkey endpoint. Returns the parsed body, or null for 204. */
-    private async _post(path: string, body?: unknown, options: { authenticated?: boolean } = {}): Promise<unknown>
+    private async _post(path: string, body?: unknown, options: { authenticated?: boolean } = {}): Promise<object | null>
     {
         const headers = new Headers({ 'Content-Type': 'application/json' });
 
@@ -210,7 +214,7 @@ export class PasskeyClient
 
     /** A request to the signed-in user's passkey list. Through the authenticated fetch, so an
      *  access token that expired while the page sat open is renewed and the request replayed. */
-    private async _deviceRequest(method: 'GET' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<unknown>
+    private async _deviceRequest(method: 'GET' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<object | null>
     {
         const res = await this._authenticatedFetch(`${this._baseUrl()}${path}`, {
             method,
@@ -224,7 +228,7 @@ export class PasskeyClient
     /** The parsed body of a passkey response, null for 204. Throws PasskeyError for a failure, and
      *  `passkey_failed` for a 2xx whose body is not AuthStack's JSON, as the other calls of the auth
      *  manager do (readAnswer), which also leaves the license as it was. */
-    private async _result(res: Response): Promise<unknown>
+    private async _result(res: Response): Promise<object | null>
     {
         if (res.ok && res.status !== 204)
             return await readAnswer(res, this._license, note => new PasskeyError('passkey_failed', note));

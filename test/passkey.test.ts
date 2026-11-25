@@ -370,6 +370,30 @@ describe('signInWithPasskey', () =>
         expect(error.code).toBe('passkey_invalid');
         expect(error).not.toBeInstanceOf(BrowserPasskeyError);
     });
+
+    it.each([
+        ['an empty object', () => jsonResponse({})],
+        ['an empty token', () => jsonResponse({ accessToken: '' })],
+        ['pending', () => jsonResponse({ status: 'pending', accessToken: 'at-2' })],
+        ['a 204', () => ({ ok: true, status: 204, headers: new Headers(), json: async () => ({}) } as Response)],
+    ])('does not sign in when the complete answers a 2xx that is %s', async (_name, complete) =>
+    {
+        fetchMock.mockReset()
+            .mockResolvedValueOnce(jsonResponse({ challengeId: 'ch-2', options: REQUEST_OPTIONS }))
+            .mockResolvedValueOnce(complete());
+        stubBrowser({});
+        // Earlier sign-ins in this file left their passkey's id behind.
+        localStorage.clear();
+        const manager = makeManager();
+
+        const error = await manager.signInWithPasskey().catch(e => e);
+
+        expect(error).toBeInstanceOf(PasskeyError);
+        expect(error).toMatchObject({ code: 'passkey_failed', message: 'The server did not complete the sign-in.' });
+        expect(manager.isAuthenticated).toBe(false);
+        expect(manager.accessToken).toBeNull();
+        expect(manager.lastPasskeyCredentialId).toBeNull();
+    });
 });
 
 // ── PRF at registration and sign-in ───────────────────────────────────────────
