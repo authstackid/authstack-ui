@@ -83,19 +83,26 @@ describe('the "Back to sign in" links', () =>
                     expect(href.origin + href.pathname).to.equal(window.location.origin + window.location.pathname);
                     expect(href.hash).to.equal('#/sign-in');
                 });
+
+                it(`takes a click to the hash route on the same page for '${signedOut}' in hash mode`, async () =>
+                {
+                    configureApp('hash', signedOut);
+                    const back = await link.open();
+                    const pathname = window.location.pathname;
+                    // The href is a fragment link on this page, which the browser would follow on its
+                    // own, so the component shows it took the click by having prevented the default.
+                    let handled = false;
+                    const onClick = (e: MouseEvent): void => { handled = e.defaultPrevented; };
+                    document.addEventListener('click', onClick);
+
+                    back.click();
+
+                    document.removeEventListener('click', onClick);
+                    expect(handled).to.equal(true);
+                    expect(window.location.pathname).to.equal(pathname);
+                    expect(window.location.hash).to.equal('#/sign-in');
+                });
             }
-
-            it('takes a click to the hash route on the same page in hash mode', async () =>
-            {
-                configureApp('hash', '/sign-in');
-                const back = await link.open();
-                const pathname = window.location.pathname;
-
-                back.click();
-
-                expect(window.location.pathname).to.equal(pathname);
-                expect(window.location.hash).to.equal('#/sign-in');
-            });
 
             it('pushes the route with no page load in spa mode', async () =>
             {
