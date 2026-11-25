@@ -307,10 +307,11 @@ export class AuthStackSignIn extends LitElement
             }
 
             // Passkey item — its own element, since it runs the background request behind the
-            // magic link field's autofill.
+            // magic link field's autofill. It navigates after its own sign-in, so it takes this
+            // element's no-redirect too.
             if (p.id === 'passkey')
             {
-                return html`<authstack-passkey-sign-in .config=${p as PasskeyConfig}></authstack-passkey-sign-in>`;
+                return html`<authstack-passkey-sign-in .config=${p as PasskeyConfig} ?no-redirect=${this.noRedirect}></authstack-passkey-sign-in>`;
             }
 
             // Magic-link item — renders as an inline email form rather than a redirect button.
