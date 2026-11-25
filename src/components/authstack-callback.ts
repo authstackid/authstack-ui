@@ -5,7 +5,7 @@ import { getConfig, type ProviderConfig } from '../config.js';
 import type { ErrorCode } from '../contract.js';
 import { message, type MessageKey } from '../messages.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
-import { navigate } from '../navigate.js';
+import { followRouteLink, navigate, routeHref } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { takeUrlParam, withFragmentParam } from '../url-param.js';
 
@@ -185,6 +185,14 @@ export class AuthStackCallback extends LitElement
         window.location.href = `${config.baseUrl}/oauth/login?provider=${encodeURIComponent(providerId)}`;
     }
 
+    private handleBackClick(e: MouseEvent): void
+    {
+        const config = getConfig();
+        if (!config) return;
+
+        followRouteLink(e, config.redirects.signedOut ?? '/', config.mode);
+    }
+
     /**
      * The sign-in did not complete. Deliberately not the error state: for a refusal nothing went
      * wrong technically, and for the rest a reload of this page would only replay a spent token.
@@ -237,7 +245,9 @@ export class AuthStackCallback extends LitElement
                     `
                     : nothing
                 }
-                <a class="authstack-callback__back" href=${config.redirects.signedOut ?? '/'}>
+                <a class="authstack-callback__back"
+                    href=${routeHref(config.redirects.signedOut ?? '/', config.mode)}
+                    @click=${this.handleBackClick}>
                     ${message('callback.back')}
                 </a>
             </div>

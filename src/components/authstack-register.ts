@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { authManager, type RegistrationInfo } from '../auth-manager.js';
 import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore } from '../config.js';
 import { message } from '../messages.js';
-import { navigate } from '../navigate.js';
+import { followRouteLink, navigate, routeHref } from '../navigate.js';
 import { signedInDestination } from '../redirect.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { takeUrlParam } from '../url-param.js';
@@ -125,6 +125,14 @@ export class AuthStackRegister extends LitElement
         }
     }
 
+    private handleBackClick(e: MouseEvent): void
+    {
+        const config = getConfig();
+        if (!config) return;
+
+        followRouteLink(e, config.redirects.signedOut ?? '/', config.mode);
+    }
+
     override render()
     {
         if (this._status === 'loading')
@@ -138,10 +146,14 @@ export class AuthStackRegister extends LitElement
 
         if (this._status === 'error')
         {
+            // Before configure() has run, the link is a plain one to `/`, and a click is the browser's.
+            const config = getConfig();
             return html`
                 <div class="authstack-register authstack-register--error" role="alert">
                     <span>${this._error}</span>
-                    <a class="authstack-register__back" href=${getConfig()?.redirects.signedOut ?? '/'}>${message('register.back')}</a>
+                    <a class="authstack-register__back"
+                        href=${routeHref(config?.redirects.signedOut ?? '/', config?.mode ?? 'mpa')}
+                        @click=${this.handleBackClick}>${message('register.back')}</a>
                 </div>
             `;
         }
