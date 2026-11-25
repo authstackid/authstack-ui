@@ -43,8 +43,16 @@ const PASSKEY_SIGN_IN_KEY = 'authstack_passkey_sign_in';
  * The JSON body of a 2xx answer, or an Error when it is not an object. The license is recorded
  * only once the body has read: a 2xx that is not JSON, such as a dev server's HTML page, did not
  * come from AuthStack, and the license header missing from it says nothing about the license.
+ *
+ * @param unreadable makes the error for a body that is not an object from the note for the
+ *   developer: a plain Error, unless the caller's calls all reject with one kind, as the passkey
+ *   calls do with PasskeyError
  */
-export async function readAnswer<T extends object>(res: Response, license: LicenseTracker): Promise<T>
+export async function readAnswer<T extends object>(
+    res: Response,
+    license: LicenseTracker,
+    unreadable: (note: string) => Error = note => new Error(note),
+): Promise<T>
 {
     let data: unknown;
     try
@@ -53,9 +61,9 @@ export async function readAnswer<T extends object>(res: Response, license: Licen
     }
     catch
     {
-        throw new Error(UNREADABLE_ANSWER);
+        throw unreadable(UNREADABLE_ANSWER);
     }
-    if (typeof data !== 'object' || data === null) throw new Error(UNREADABLE_ANSWER);
+    if (typeof data !== 'object' || data === null) throw unreadable(UNREADABLE_ANSWER);
 
     license.record(res);
     return data as T;

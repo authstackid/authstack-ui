@@ -9,7 +9,7 @@ import type {
 import type { LicenseTracker } from './license.js';
 import { getPrfOutput, prfOutputOf, type PrfOutputHandler } from './prf.js';
 import type { AuthSession } from './session.js';
-import { completeSignIn } from './token-answers.js';
+import { completeSignIn, readAnswer } from './token-answers.js';
 import {
     assertionToJson,
     base64UrlToBytes,
@@ -221,16 +221,20 @@ export class PasskeyClient
         return this._result(res);
     }
 
-    /** The parsed body of a passkey response, null for 204. Throws PasskeyError for a failure. */
+    /** The parsed body of a passkey response, null for 204. Throws PasskeyError for a failure, and
+     *  `passkey_failed` for a 2xx whose body is not AuthStack's JSON, as the other calls of the auth
+     *  manager do (readAnswer), which also leaves the license as it was. */
     private async _result(res: Response): Promise<unknown>
     {
-        this._license.record(res);
+        if (res.ok && res.status !== 204)
+            return await readAnswer(res, this._license, note => new PasskeyError('passkey_failed', note));
 
+        this._license.record(res);
         if (!res.ok)
         {
             const data = await res.json().catch(() => ({})) as Partial<ErrorResponse>;
             throw new PasskeyError(data.error ?? 'passkey_failed', data.message ?? `Passkey request failed (${res.status})`);
         }
-        return res.status === 204 ? null : await res.json();
+        return null;
     }
 }
