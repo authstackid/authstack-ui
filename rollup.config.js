@@ -3,9 +3,8 @@ import resolve from '@rollup/plugin-node-resolve';
 import terser from '@rollup/plugin-terser';
 import typescript from '@rollup/plugin-typescript';
 
-// Treat all peer deps and their sub-paths as external so they are never
-// bundled into the ESM output. Using a function covers sub-path imports
-// like @reduxjs/toolkit/dist/query/... that a plain string array would miss.
+// Lit and tslib stay out of the ESM output: the app installs them, lit as a peer dependency and tslib as a
+// dependency. A function also covers sub-path imports such as lit/decorators.js.
 const esmExternal = (id) =>
     /^(lit|@lit|tslib)/.test(id);
 

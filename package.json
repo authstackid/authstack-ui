@@ -63,6 +63,9 @@
         "web-components",
         "auth"
     ],
+    "dependencies": {
+        "tslib": "^2.6.0"
+    },
     "peerDependencies": {
         "lit": ">=3.0.0"
     },
@@ -78,7 +81,6 @@
         "lit": "^3.2.0",
         "rollup": "^4.0.0",
         "rollup-plugin-dts": "^6.0.0",
-        "tslib": "^2.6.0",
         "typescript": "^5.4.0",
         "vitest": "^1.6.0"
     }
