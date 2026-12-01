@@ -58,9 +58,8 @@ type CallbackConfig = NonNullable<ReturnType<typeof getConfig>>;
 type SignInItem = CallbackConfig['signInItems'][number];
 
 /**
- * An OAuth provider, which a button here can start. Dividers are layout hints, the magic-link item
- * needs a form this screen does not host, and the passkey item its own element and prompt: the way
- * back to sign-in covers both.
+ * A provider item, which the retry here can start. Dividers are layout hints, the magic-link item
+ * needs a form this screen does not host, and the passkey item its own element and prompt.
  */
 function isOAuthProvider(item: SignInItem): item is ProviderConfig
 {
@@ -213,7 +212,9 @@ export class AuthStackCallback extends LitElement
     /**
      * The sign-in did not complete. Deliberately not the error state: for a refusal nothing went
      * wrong technically, and for the rest a reload of this page would only replay a spent token.
-     * Either way the way forward is to start again, so this offers the configured providers.
+     * Either way the way forward is to start again, from the sign-in page, which has every option:
+     * this screen links back to it rather than repeating them. The one button is the retry of a
+     * refusal the person can act on, which is the next step rather than another option.
      */
     private renderFailure(): TemplateResult
     {
@@ -230,40 +231,25 @@ export class AuthStackCallback extends LitElement
             ? 'authstack-callback--refused'
             : 'authstack-callback--failed';
 
-        // The provider that failed is left out, except after a cancel: the person may well want it.
-        const oauthProviders = config.signInItems.filter(isOAuthProvider);
-        const offersFailedProvider = this._failureCode === 'provider_denied';
-        const providers = oauthProviders.filter(p => offersFailedProvider || p.id !== this._failedProvider);
-
         const retryable = this._failureCode === 'email_unverified_action_required';
         const refused = retryable
-            ? oauthProviders.find(p => p.id === this._failedProvider)
+            ? config.signInItems.filter(isOAuthProvider).find(p => p.id === this._failedProvider)
             : undefined;
 
-        // These buttons carry authstack-sign-in__btn as well as their own hook: they start the same
-        // flow as the ones on the sign-in page, so a host stylesheet already describes them and
-        // does not have to describe them twice. The same reasoning as the magic-link submit button.
-        const providerButton = (p: ProviderConfig, label: string, extra = ''): TemplateResult => html`
-            <button
-                class="authstack-sign-in__btn authstack-callback__provider ${extra}"
-                data-provider=${p.id}
-                @click=${this.handleProviderClick}>
-                <span class="authstack-sign-in__label">${label}</span>
-            </button>
-        `;
-
+        // The retry carries authstack-sign-in__btn as well as its own hooks: it starts the same flow
+        // as the buttons on the sign-in page, so a host stylesheet already describes it and does not
+        // have to describe it twice. The same reasoning as the magic-link submit button.
         return html`
             <div class="authstack-callback ${modifier}" role="alert">
                 <p class="authstack-callback__message">${wording}</p>
                 ${refused
-                    ? providerButton(refused, message('callback.try_again', { provider: refused.label }), 'authstack-callback__provider--retry')
-                    : nothing
-                }
-                ${providers.length > 0
                     ? html`
-                        <div class="authstack-callback__alternatives">
-                            ${providers.map(p => providerButton(p, p.label))}
-                        </div>
+                        <button
+                            class="authstack-sign-in__btn authstack-callback__provider authstack-callback__provider--retry"
+                            data-provider=${refused.id}
+                            @click=${this.handleProviderClick}>
+                            <span class="authstack-sign-in__label">${message('callback.try_again', { provider: refused.label })}</span>
+                        </button>
                     `
                     : nothing
                 }

@@ -119,8 +119,8 @@ for a first-time person signing in with a provider, where they confirm their nam
 ```
 
 A failed sign-in arrives at the callback with `?error=<code>` in place of the nonce, and the element shows the
-wording for the code, with the other providers to try. A magic link the backend refuses shows the same wording
-for its code.
+wording for the code, with a link back to sign in. A magic link the backend refuses shows the same wording for its
+code.
 
 The nonce, the magic link's token and the registration state are in the URL fragment (`/auth/callback#nonce=…`, or
 after the `?` of the route when you route in the hash: `/#/auth/callback?nonce=…`), which a browser never sends to a

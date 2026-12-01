@@ -118,52 +118,6 @@ describe('<authstack-callback>', () =>
             expect(window.location.search).to.include('error=email_unverified');
         });
 
-        it('offers the other providers and not the one that refused', async () =>
-        {
-            setParams({ error: 'email_unverified', provider: 'github' });
-
-            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-            await elementUpdated(el);
-
-            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
-                .map(n => n.getAttribute('data-provider'));
-            expect(offered).to.deep.equal(['google']);
-        });
-
-        it('does not offer magic-link, which needs a form this screen has no room for', async () =>
-        {
-            setParams({ error: 'email_unverified', provider: 'github' });
-
-            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-            await elementUpdated(el);
-
-            expect(el.querySelector('[data-provider="magic-link"]')).to.not.exist;
-        });
-
-        it('does not offer passkey, which needs an element of its own', async () =>
-        {
-            // No label, as a passkey item often has: offered here, it would be an empty button that
-            // starts an OAuth sign-in with a provider that is not one.
-            configure({
-                baseUrl: 'https://api.example.com/authstack',
-                mode: 'spa',
-                redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard', signedOut: '/sign-in' },
-                signInItems: [
-                    { id: 'google', label: 'Continue with Google' },
-                    { id: 'passkey' },
-                    { id: 'github', label: 'Continue with GitHub' },
-                ],
-            });
-            setParams({ error: 'email_unverified', provider: 'github' });
-
-            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-            await elementUpdated(el);
-
-            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
-                .map(n => n.getAttribute('data-provider'));
-            expect(offered).to.deep.equal(['google']);
-        });
-
         it('offers no retry when the person can do nothing about it', async () =>
         {
             setParams({ error: 'email_unverified', provider: 'github' });
@@ -235,18 +189,6 @@ describe('<authstack-callback>', () =>
 
             expect(el.querySelector('.authstack-callback--refused')).to.exist;
             expect(el.querySelector('.authstack-callback--failed')).to.not.exist;
-        });
-
-        it('offers every provider when none is named, since none of them is at fault', async () =>
-        {
-            setParams({ error: 'csrf_invalid' });
-
-            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-            await elementUpdated(el);
-
-            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
-                .map(n => n.getAttribute('data-provider'));
-            expect(offered).to.deep.equal(['google', 'github']);
         });
 
         it('says the link expired for an invalid state token', async () =>
@@ -324,38 +266,51 @@ describe('<authstack-callback>', () =>
             expect(el.querySelector('.authstack-callback--failed')).to.exist;
         });
 
-        it('offers every provider again, the one cancelled at included', async () =>
+    });
+});
+
+describe('<authstack-callback>: the way forward from a failed sign-in', () =>
+{
+    beforeEach(configureApp);
+    afterEach(restoreUrl);
+
+    // Every code but the one refusal the person can act on: the sign-in page has every option, so
+    // the screen links back to it rather than repeating them.
+    const codes: Record<string, string>[] = [
+        { error: 'email_unverified', provider: 'github' },
+        { error: 'user_locked', provider: 'github' },
+        { error: 'csrf_invalid' },
+        { error: 'state_replayed' },
+        { error: 'provider_error', provider: 'google' },
+        { error: 'provider_denied', provider: 'google' },
+        { error: 'provider_setup_error', reason: 'name_id', provider: 'acme' },
+        { error: 'link_expired' },
+        { error: 'something_the_backend_added_later' },
+    ];
+
+    for (const params of codes)
+    {
+        it(`offers only the way back to sign in for ${params.error}`, async () =>
         {
-            setParams({ error: 'provider_denied', provider: 'google' });
+            setParams(params);
 
             const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
             await elementUpdated(el);
 
-            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
-                .map(n => n.getAttribute('data-provider'));
-            expect(offered).to.deep.equal(['google', 'github']);
+            expect(el.querySelectorAll('button')).to.have.length(0);
+            expect(el.querySelector('.authstack-callback__back')?.getAttribute('href')).to.equal('/sign-in');
         });
+    }
 
-        it('still offers the provider when it is the only one', async () =>
-        {
-            configure({
-                baseUrl: 'https://api.example.com/authstack',
-                mode: 'spa',
-                redirects: { signedIn: '/dashboard', register: '/register', registered: '/dashboard', signedOut: '/sign-in' },
-                signInItems: [
-                    { id: 'google', label: 'Continue with Google' },
-                    { id: 'magic-link', label: 'Email' },
-                ],
-            });
-            setParams({ error: 'provider_denied', provider: 'google' });
+    it('offers the retry and the way back when the person can act on the refusal', async () =>
+    {
+        setParams({ error: 'email_unverified_action_required', provider: 'github' });
 
-            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
-            await elementUpdated(el);
+        const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+        await elementUpdated(el);
 
-            const offered = [...el.querySelectorAll('.authstack-callback__provider')]
-                .map(n => n.getAttribute('data-provider'));
-            expect(offered).to.deep.equal(['google']);
-        });
+        expect([...el.querySelectorAll('button')].map(b => b.getAttribute('data-provider'))).to.deep.equal(['github']);
+        expect(el.querySelector('.authstack-callback__back')).to.exist;
     });
 });
 
