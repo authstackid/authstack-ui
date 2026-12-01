@@ -26,8 +26,8 @@ export const DEFAULT_MESSAGES = {
     csrf_invalid: 'We could not confirm this sign-in started in this browser. Please start again.',
     provider_unknown: 'That sign-in option is no longer available. Please choose another.',
     provider_error: 'Sign-in could not be completed. Please try again.',
-    // The person cancelled at the provider, or the provider refused. Every option is offered again,
-    // that provider included.
+    // The person cancelled at the provider, or the provider refused. The sign-in page behind the link
+    // back offers every option, that provider included.
     provider_denied: 'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
     // A SAML provider's setup and the app's disagree. The callback shows the wording of the check that
     // failed (callback.setup_*, by the backend's `reason`); this one stands in for a reason it has none for.

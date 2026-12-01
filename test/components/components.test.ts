@@ -265,7 +265,6 @@ describe('<authstack-callback>', () =>
             expect(el.querySelector('.authstack-callback__message')?.textContent).to.include('cancelled');
             expect(el.querySelector('.authstack-callback--failed')).to.exist;
         });
-
     });
 });
 
