@@ -271,6 +271,46 @@ describe('<authstack-callback>', () =>
         });
     });
 
+    describe('a SAML setup that does not match', () =>
+    {
+        it('names the check that failed, by the reason the backend sent', async () =>
+        {
+            setParams({ error: 'provider_setup_error', reason: 'audience', provider: 'acme' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__message')?.textContent?.trim()).to.equal(
+                'Single sign-on is not set up correctly: the identity provider names another audience (entity ID) than this app.');
+            expect(el.querySelector('.authstack-callback--failed')).to.exist;
+        });
+
+        for (const reason of ['', 'not_a_reason_this_version_knows', 'toString'])
+        {
+            it(`says the setup does not match for a reason it has no wording for (${reason || 'none'})`, async () =>
+            {
+                setParams(reason ? { error: 'provider_setup_error', reason } : { error: 'provider_setup_error' });
+
+                const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+                await elementUpdated(el);
+
+                expect(el.querySelector('.authstack-callback__message')?.textContent?.trim()).to.equal(
+                    'Single sign-on is not set up correctly, so sign-in could not be completed.');
+            });
+        }
+
+        it('reads a reason only for a setup error', async () =>
+        {
+            setParams({ error: 'state_replayed', reason: 'audience' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__message')?.textContent?.trim()).to.equal(
+                'This sign-in link has already been used. Please start again.');
+        });
+    });
+
     describe('a sign-in cancelled at the provider', () =>
     {
         it('says so, as a failure rather than a refusal', async () =>

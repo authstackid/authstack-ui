@@ -2,7 +2,7 @@ import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { authManager, MagicLinkError } from '../auth-manager.js';
 import { getConfig, type ProviderConfig } from '../config.js';
-import type { ErrorCode } from '../contract.js';
+import type { ErrorCode, ProviderSetupReason } from '../contract.js';
 import { message, type MessageKey } from '../messages.js';
 import { REGISTRATION_INFO_KEY } from '../registration-info.js';
 import { followRouteLink, navigate, routeHref } from '../navigate.js';
@@ -29,9 +29,24 @@ const FAILURE_CODES = [
     'provider_unknown',
     'provider_error',
     'provider_denied',
+    'provider_setup_error',
     'link_expired',
     'user_locked',
 ] as const satisfies readonly (ErrorCode & MessageKey)[];
+
+/**
+ * The wording of each check a `provider_setup_error` can name in `reason`. The person who sees it is
+ * usually the IT admin trying a SAML setup, who can't read the app's log, so the screen names the check.
+ */
+const SETUP_REASONS = {
+    audience: 'callback.setup_audience',
+    recipient: 'callback.setup_recipient',
+    issuer: 'callback.setup_issuer',
+    signature: 'callback.setup_signature',
+    clock: 'callback.setup_clock',
+    name_id: 'callback.setup_name_id',
+    request: 'callback.setup_request',
+} as const satisfies Record<ProviderSetupReason, MessageKey>;
 
 /** Codes where the identity was refused rather than the flow breaking. They read differently and
  *  hosts style them differently, so they carry their own modifier class. */
@@ -58,6 +73,7 @@ export class AuthStackCallback extends LitElement
     @state() private accessor _status: 'pending' | 'success' | 'error' | 'failed' = 'pending';
     @state() private accessor _error: string | null = null;
     @state() private accessor _failureCode: string | null = null;
+    @state() private accessor _failureReason: string | null = null;
     @state() private accessor _failedProvider: string | null = null;
 
     override createRenderRoot(): HTMLElement
@@ -102,6 +118,7 @@ export class AuthStackCallback extends LitElement
             this._status = 'failed';
             this._failureCode = failure;
             this._failedProvider = AuthStackCallback.readParam('provider');
+            this._failureReason = AuthStackCallback.readParam('reason');
             return;
         }
 
@@ -201,8 +218,13 @@ export class AuthStackCallback extends LitElement
     private renderFailure(): TemplateResult
     {
         const config = getConfig()!;
-        // A code this version has no wording for still reaches a sensible screen rather than a blank one.
-        const wording = message(FAILURE_CODES.find(known => known === this._failureCode) ?? 'callback.failed');
+        // A code this version has no wording for still reaches a sensible screen rather than a blank one,
+        // and so does a setup error whose reason it has none for.
+        const reason = this._failureCode === 'provider_setup_error' && this._failureReason
+            && Object.prototype.hasOwnProperty.call(SETUP_REASONS, this._failureReason)
+            ? SETUP_REASONS[this._failureReason as ProviderSetupReason]
+            : undefined;
+        const wording = message(reason ?? FAILURE_CODES.find(known => known === this._failureCode) ?? 'callback.failed');
         // A refusal and a broken flow read differently, so hosts get separate hooks for them.
         const modifier = this._failureCode && REFUSAL_CODES.has(this._failureCode)
             ? 'authstack-callback--refused'

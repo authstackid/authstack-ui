@@ -29,6 +29,9 @@ export const DEFAULT_MESSAGES = {
     // The person cancelled at the provider, or the provider refused. Every option is offered again,
     // that provider included.
     provider_denied: 'Sign-in was cancelled or refused at the provider. Choose how to sign in.',
+    // A SAML provider's setup and the app's disagree. The callback shows the wording of the check that
+    // failed (callback.setup_*, by the backend's `reason`); this one stands in for a reason it has none for.
+    provider_setup_error: 'Single sign-on is not set up correctly, so sign-in could not be completed.',
     // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
     link_expired: 'This sign-in link has expired or was already used. Please request a new one.',
 
@@ -63,6 +66,15 @@ export const DEFAULT_MESSAGES = {
     'callback.back': 'Back to sign in',
     'callback.no_token': 'No authentication nonce or link token found in URL.',
     'callback.error': 'Authentication failed. Please try again.',
+    // provider_setup_error, by its `reason`: one line naming the check, for the IT admin trying the setup,
+    // who can't read the app's log. Never a value from the response.
+    'callback.setup_audience': 'Single sign-on is not set up correctly: the identity provider names another audience (entity ID) than this app.',
+    'callback.setup_recipient': 'Single sign-on is not set up correctly: the identity provider sent the response to another address than the callback URL of this app.',
+    'callback.setup_issuer': 'Single sign-on is not set up correctly: the response came from another identity provider than the one this app trusts.',
+    'callback.setup_signature': 'Single sign-on is not set up correctly: the response is not signed with a certificate this app trusts.',
+    'callback.setup_clock': 'Single sign-on is not set up correctly: the response is outside its time window. Check the clocks of both servers.',
+    'callback.setup_name_id': 'Single sign-on is not set up correctly: the response names no email address. Send it as the NameID or as an email attribute.',
+    'callback.setup_request': 'Single sign-on is not set up correctly: the identity provider ignored the sign-in request of this app. Allow sign-ins started from the app.',
 
     // ── <authstack-sign-in> ──
     'sign_in.signing_in': 'Signing in…',

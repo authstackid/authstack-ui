@@ -17,6 +17,7 @@ export type ErrorCode =
     | 'provider_unknown'
     | 'provider_error'
     | 'provider_denied'
+    | 'provider_setup_error'
     | 'link_expired'
     | 'session_revoked'
     | 'registration_conflict'
@@ -29,6 +30,12 @@ export type ErrorCode =
     | 'invalid_name'
     | 'sign_in_required'
     | 'server_error';
+
+/**
+ * The `reason` a `provider_setup_error` carries on the callback route: the check of a SAML response that
+ * failed, named for the IT admin trying the setup.
+ */
+export type ProviderSetupReason = 'audience' | 'recipient' | 'issuer' | 'signature' | 'clock' | 'name_id' | 'request';
 
 /** Every error body. A proxy in front of the backend can answer without one, so read it as `Partial`. */
 export interface ErrorResponse
