@@ -31,6 +31,18 @@ export interface MagicLinkConfig {
     submitLabel?: string;
 }
 
+/**
+ * "Sign in with SSO": the person types their address, and the SAML provider whose email domain it is in
+ * signs them in. One item for every SAML provider of the app, however many customers it has.
+ */
+export interface SsoConfig {
+    id:           'sso';
+    /** The text of the button that opens the address field beside a magic-link item, and the form's accessible name. */
+    label?:       string;
+    placeholder?: string;
+    submitLabel?: string;
+}
+
 // When added to signInItems, renders <authstack-passkey-sign-in>: a "Sign in with a passkey" button
 // for the browser's own prompt, which can also use a phone's passkey by QR code. It goes beside
 // another sign-in method, which proves the address before the person adds a passkey. With a
@@ -53,7 +65,7 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | PasskeyConfig)[];
+    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | SsoConfig | PasskeyConfig)[];
     registerItems?: RegisterItemConfig[];
     // The wording of the components, by key, in place of the English: one flat map of failure codes
     // (`link_expired`) and `<component>.<what>` keys (`callback.back`). A key left out keeps its

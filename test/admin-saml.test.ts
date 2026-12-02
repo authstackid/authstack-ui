@@ -50,6 +50,11 @@ function page(overrides: Partial<SamlPageResponse> = {}): SamlPageResponse
 {
     return {
         id: 'acme',
+        name: 'acme',
+        source: 'settings',
+        enabled: true,
+        stored: null,
+        canSignRequests: false,
         recording: true,
         ringSize: 200,
         giveToIdp: {
@@ -93,8 +98,8 @@ function stubApi(response: SamlPageResponse | null): ReturnType<typeof vi.spyOn>
 {
     return vi.spyOn(adminApi, 'getJson').mockImplementation((async (path: string) =>
     {
-        if (path === '/admin/api/saml/acme' && response) return { ok: true, data: response };
-        const found = response?.attempts.find(a => path === `/admin/api/saml/acme/attempts/${a.reference}`);
+        if (path === '/admin/api/saml/providers/acme' && response) return { ok: true, data: response };
+        const found = response?.attempts.find(a => path === `/admin/api/saml/providers/acme/attempts/${a.reference}`);
         return found ? { ok: true, data: found } : { ok: false, status: 404 };
     }) as never);
 }

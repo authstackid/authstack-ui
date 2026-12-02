@@ -18,6 +18,7 @@ export type ErrorCode =
     | 'provider_error'
     | 'provider_denied'
     | 'provider_setup_error'
+    | 'sso_not_found'
     | 'link_expired'
     | 'session_revoked'
     | 'registration_conflict'

@@ -83,3 +83,46 @@ describe('the admin client refresh', () =>
         expect(await adminApi.refresh()).toBe(true);
     });
 });
+
+describe('the admin client\'s JSON writes', () =>
+{
+    it('sends the body as JSON and reads the saved record', async () =>
+    {
+        const fetch = vi.fn(async () => jsonResponse({ id: 'acme' }, 201));
+        vi.stubGlobal('fetch', fetch);
+
+        const result = await adminApi.sendJson<{ id: string }>('POST', '/admin/api/saml/providers', { id: 'acme' });
+
+        expect(result).toEqual({ ok: true, status: 201, data: { id: 'acme' } });
+        expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/admin\/api\/saml\/providers$/), expect.objectContaining({
+            method: 'POST',
+            body: JSON.stringify({ id: 'acme' }),
+            headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        }));
+    });
+
+    it('reads a refusal with the field each of its errors names', async () =>
+    {
+        const refusal = { error: 'validation_error', message: 'Name must be set.', errors: [{ field: 'name', message: 'Name must be set.' }] };
+        vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(refusal, 400)));
+
+        const result = await adminApi.sendJson('PUT', '/admin/api/saml/providers/acme', {});
+
+        expect(result).toEqual({ ok: false, status: 400, refusal });
+    });
+
+    it('has no refusal for an answer that isn\'t one, such as a proxy\'s error page', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            ({ ok: false, status: 502, json: async () => { throw new SyntaxError('not JSON'); } }) as unknown as Response));
+
+        expect(await adminApi.sendJson('POST', '/admin/api/saml/providers', {})).toEqual({ ok: false, status: 502, refusal: null });
+    });
+
+    it('answers 401 when no session refreshes', async () =>
+    {
+        vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({}, 401)));
+
+        expect(await adminApi.sendJson('POST', '/admin/api/saml/providers', {})).toEqual({ ok: false, status: 401, refusal: null });
+    });
+});

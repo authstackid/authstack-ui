@@ -11,6 +11,8 @@ import './users-page.js';
 import './user-detail-page.js';
 import './config-page.js';
 import './saml-page.js';
+import './saml-list-page.js';
+import './saml-form-page.js';
 
 interface SelfResponse
 {
@@ -54,6 +56,16 @@ const CONFIG_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" heig
     <circle cx="15" cy="12" r="2.25" fill="currentColor" stroke="none"/>
     <circle cx="7" cy="18" r="2.25" fill="currentColor" stroke="none"/>
 </svg>`;
+
+// A key: the single sign-on providers. Drawn like the other nav icons.
+const SAML_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+    <circle cx="7.5" cy="15.5" r="4.5"/>
+    <path d="m10.7 12.3 9.8-9.8"/>
+    <path d="m16 7 3 3"/>
+    <path d="m19 4 2 2"/>
+</svg>`;
+
+const SAML_PAGES: AdminRoute['page'][] = ['saml-list', 'saml-add', 'saml', 'saml-edit'];
 
 @customElement('admin-app')
 export class AdminApp extends LitElement
@@ -172,7 +184,8 @@ export class AdminApp extends LitElement
                 <nav aria-label="Admin sections" class="rl-column rl-gap-xs">
                     ${this._link('/', 'Dashboard', DASHBOARD_ICON, this._route.page === 'dashboard')}
                     ${this._link('/users', 'Users', USERS_ICON, this._route.page === 'users' || this._route.page === 'user')}
-                    ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config' || this._route.page === 'saml')}
+                    ${this._link('/saml', 'SAML', SAML_ICON, SAML_PAGES.includes(this._route.page))}
+                    ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config')}
                 </nav>
                 <span class="admin-sidebar-version" title="AuthStack version">(${this.version})</span>
             </div>
@@ -199,6 +212,12 @@ export class AdminApp extends LitElement
             return html`<admin-users-page></admin-users-page>`;
         if (this._route.page === 'config')
             return html`<admin-config-page></admin-config-page>`;
+        if (this._route.page === 'saml-list')
+            return html`<admin-saml-list-page></admin-saml-list-page>`;
+        if (this._route.page === 'saml-add')
+            return html`<admin-saml-form-page></admin-saml-form-page>`;
+        if (this._route.page === 'saml-edit')
+            return html`<admin-saml-form-page .providerId=${this._route.providerId}></admin-saml-form-page>`;
         if (this._route.page === 'saml')
             return html`<admin-saml-page .providerId=${this._route.providerId}></admin-saml-page>`;
         return html`<admin-dashboard-page></admin-dashboard-page>`;

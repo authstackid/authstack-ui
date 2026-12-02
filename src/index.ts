@@ -7,7 +7,7 @@ export * from './public-api.js';
 export { AuthStack } from './auth-stack.js';
 
 // Types
-export type { AuthStackConfig, ProviderConfig, MagicLinkConfig, PasskeyConfig } from './config.js';
+export type { AuthStackConfig, ProviderConfig, MagicLinkConfig, SsoConfig, PasskeyConfig } from './config.js';
 // Messages is the type of the `messages` option, and MessageKey the keys it takes.
 export type { Messages, MessageKey } from './messages.js';
 // LicenseStatus is exported so apps using the SDK functions without components can render attribution themselves.

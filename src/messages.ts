@@ -35,8 +35,10 @@ export const DEFAULT_MESSAGES = {
     // A magic link the backend no longer takes: used, expired or unknown. Only a new email helps.
     link_expired: 'This sign-in link has expired or was already used. Please request a new one.',
 
-    // ── A magic link the backend refused to send (<authstack-sign-in>) ──
+    // ── A magic link the backend refused to send, or an address "Sign in with SSO" can't use (<authstack-sign-in>) ──
     invalid_email: 'Enter a valid email address.',
+    // No SAML provider has the address's domain.
+    sso_not_found: 'Single sign-on is not set up for this email address. Sign in another way.',
 
     // ── A failed passkey step, by PasskeyError's code (the passkey components) ──
 
@@ -88,6 +90,12 @@ export const DEFAULT_MESSAGES = {
     'magic_link.sent_title': 'Check your inbox',
     'magic_link.sent_body': 'We sent a sign-in link to {email}.',
     'magic_link.send_again': 'Send again',
+    'sso.label': 'Sign in with SSO',
+    'sso.email_label': 'Work email',
+    'sso.placeholder': 'you@company.com',
+    'sso.submit': 'Continue with SSO',
+    // The lookup failed for any other reason, or never arrived.
+    'sso.failed': 'Something went wrong. Please try again.',
 
     // ── <authstack-register> ──
     'register.loading': 'Loading…',

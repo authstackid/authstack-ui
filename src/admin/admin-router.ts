@@ -5,7 +5,10 @@ export type AdminRoute =
     | { page: 'users' }
     | { page: 'user'; userId: string }
     | { page: 'config' }
-    | { page: 'saml'; providerId: string };
+    | { page: 'saml-list' }
+    | { page: 'saml-add' }
+    | { page: 'saml'; providerId: string }
+    | { page: 'saml-edit'; providerId: string };
 
 /** Parses the path below the area's root into a route. Unknown paths — including the root itself —
  *  fall back to the Dashboard rather than a dead end, matching the page being "the same HTML for
@@ -24,8 +27,15 @@ export function parseRoute(): AdminRoute
         return { page: 'users' };
     if (parts[0] === 'config')
         return { page: 'config' };
+    // The add form has a top-level path of its own: any word under /saml/ could be a provider's id.
+    if (parts[0] === 'saml-add')
+        return { page: 'saml-add' };
+    if (parts[0] === 'saml' && parts[1] && parts[2] === 'edit')
+        return { page: 'saml-edit', providerId: decodeSegment(parts[1]) };
     if (parts[0] === 'saml' && parts[1])
         return { page: 'saml', providerId: decodeSegment(parts[1]) };
+    if (parts[0] === 'saml')
+        return { page: 'saml-list' };
 
     return { page: 'dashboard' };
 }
