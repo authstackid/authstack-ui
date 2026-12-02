@@ -31,8 +31,12 @@ const realAvailable = PublicKeyCredential.isConditionalMediationAvailable;
 // feature's reach, stated here once: a code missing from the component's list shows no override.
 const CALLBACK_CODES = [
     'email_unverified', 'email_unverified_action_required', 'token_invalid', 'state_replayed', 'csrf_missing',
-    'csrf_invalid', 'provider_unknown', 'provider_error', 'provider_denied', 'link_expired', 'user_locked',
+    'csrf_invalid', 'provider_unknown', 'provider_error', 'provider_denied', 'provider_setup_error', 'link_expired',
+    'user_locked',
 ] as const satisfies readonly MessageKey[];
+
+// The checks a provider_setup_error names in `reason`, each with its own wording.
+const SETUP_REASONS = ['audience', 'recipient', 'issuer', 'signature', 'clock', 'name_id', 'request'] as const;
 
 const PASSKEY_CODES = [
     'challenge_invalid', 'passkey_invalid', 'passkey_unknown', 'sign_in_required', 'passkey_not_found',
@@ -251,6 +255,11 @@ describe('every message', () =>
             record(await renderCallback({ error: code, provider: 'github' }));
             restoreUrl();
         }
+        for (const reason of SETUP_REASONS)
+        {
+            record(await renderCallback({ error: 'provider_setup_error', reason, provider: 'acme' }));
+            restoreUrl();
+        }
         record(await renderCallback({ error: 'a_code_a_newer_backend_added', provider: 'github' }));
         restoreUrl();
         record(await renderCallback());
@@ -454,6 +463,18 @@ describe('a failure code in messages', () =>
             const el = await renderCallback({ error: code, provider: 'github' });
 
             expect(textOf(el.querySelector('.authstack-callback__message'))).to.equal(`Mein Text für ${code}`);
+        });
+    }
+
+    for (const reason of SETUP_REASONS)
+    {
+        it(`replaces the callback's wording for a setup error's ${reason}`, async () =>
+        {
+            configureApp({ [`callback.setup_${reason}`]: `Mein Text für ${reason}` });
+
+            const el = await renderCallback({ error: 'provider_setup_error', reason, provider: 'acme' });
+
+            expect(textOf(el.querySelector('.authstack-callback__message'))).to.equal(`Mein Text für ${reason}`);
         });
     }
 
