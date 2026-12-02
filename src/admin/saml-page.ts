@@ -238,11 +238,13 @@ export class AdminSamlPage extends LitElement
 
             <section class="rl-column rl-gap-s">
                 <h2>What the app trusts</h2>
+                <dl class="admin-profile">
+                    <dt>Email domains</dt><dd>${page.emailDomains.join(', ')}</dd>
+                </dl>
                 ${page.trusted.error ? html`<p role="alert">${page.trusted.error}</p>` : html`
                     <dl class="admin-profile">
                         <dt>IdP entity ID</dt><dd><code>${page.trusted.entityId}</code></dd>
                         <dt>IdP sign-in URL</dt><dd><code>${page.trusted.ssoUrl}</code></dd>
-                        <dt>Email domains</dt><dd>${page.emailDomains.join(', ')}</dd>
                     </dl>
                     <table class="admin-table">
                         <thead><tr><th>Signing certificate</th><th>Valid from</th><th>Expires</th></tr></thead>

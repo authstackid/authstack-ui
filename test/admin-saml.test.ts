@@ -101,6 +101,12 @@ function stubApi(response: SamlPageResponse | null): ReturnType<typeof vi.spyOn>
 
 const text = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
+/** Each term of the description lists inside an element, with its value. */
+function terms(el: Element): Record<string, string>
+{
+    return Object.fromEntries([...el.querySelectorAll('dt')].map(dt => [text(dt), text(dt.nextElementSibling!)]));
+}
+
 beforeEach(() => adminApi.init());
 
 afterEach(() =>
@@ -183,13 +189,37 @@ describe('admin SAML page', () =>
         expect(text(el)).toContain('keep no record of SAML attempts');
     });
 
-    it('shows why the IdP metadata is missing', async () =>
+    it('shows why the IdP metadata is missing, and still the email domains from the settings', async () =>
     {
         stubApi(page({ trusted: { entityId: null, ssoUrl: null, certificates: [], error: 'The IdP\'s metadata couldn\'t be fetched.' } }));
 
         const el = await mount();
 
         expect(text(el.querySelector('[role="alert"]')!)).toContain('metadata couldn\'t be fetched');
+        expect(terms(el)['Email domains']).toBe('acme.com');
+    });
+
+    it('shows what the IdP sent beside what the app expected', async () =>
+    {
+        const attempt: SamlAttempt = {
+            ...audienceAttempt,
+            facts: {
+                ...audienceAttempt.facts!,
+                issuer: 'https://other-idp.example.test',
+                status: 'Responder',
+                subStatus: 'RequestDenied',
+                statusMessage: 'Not assigned',
+            },
+        };
+        stubApi(page({ attempts: [attempt] }));
+
+        const el = await mount();
+
+        const sent = terms(el.querySelector('tbody details')!);
+        expect(sent['Issuer']).toBe('https://other-idp.example.test (the app trusts https://idp.example.test/saml)');
+        expect(sent['Audience']).toBe('https://other.example.test');
+        expect(sent['Status']).toBe('Responder · RequestDenied · Not assigned');
+        expect(sent['Attributes']).toBe('mail');
     });
 
     it('says so for an unknown provider', async () =>
@@ -199,5 +229,33 @@ describe('admin SAML page', () =>
         const el = await mount();
 
         expect(text(el)).toContain('No SAML provider with this id.');
+    });
+});
+
+describe('admin Config page', () =>
+{
+    it.each(['saml', 'SAML', 'Saml'])('links a SAML provider of type %s to its page', async (type) =>
+    {
+        await import('../src/admin/config-page.js');
+        vi.spyOn(adminApi, 'getJson').mockResolvedValue({
+            ok: true,
+            data: {
+                providers: [
+                    { id: 'acme', type, configured: true, registered: true, clientId: '', clientSecretFingerprint: null, tenant: null },
+                    { id: 'github', type: 'oauth', configured: true, registered: true, clientId: 'gh', clientSecretFingerprint: 'ab', tenant: null },
+                ],
+                settings: null,
+            },
+        } as never);
+
+        const el = document.createElement('admin-config-page');
+        document.body.append(el);
+        await el.updateComplete;
+        await flush();
+        await el.updateComplete;
+
+        const links = [...el.querySelectorAll('tbody a')];
+        expect(links.map(a => a.textContent?.trim())).toEqual(['acme']);
+        expect(links[0].getAttribute('href')).toBe(`${adminApi.root}/saml/acme`);
     });
 });

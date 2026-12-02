@@ -135,7 +135,7 @@ export class AdminConfigPage extends LitElement
     {
         return html`
             <tr>
-                <td>${p.type === 'saml' ? this._samlLink(p.id) : p.id}</td>
+                <td>${AdminConfigPage._isSaml(p) ? this._samlLink(p.id) : p.id}</td>
                 <td>${p.type}</td>
                 <td>${this._status(p)}</td>
                 <td>${p.clientId || '—'}</td>
@@ -145,10 +145,28 @@ export class AdminConfigPage extends LitElement
         `;
     }
 
+    // The backend reads a provider's type without regard to case, and this list shows it as the settings
+    // spell it, so "SAML" is a SAML provider too.
+    private static _isSaml(p: ProviderRow): boolean
+    {
+        return p.type.toLowerCase() === 'saml';
+    }
+
+    private static _samlPath(id: string): string
+    {
+        return `/saml/${encodeURIComponent(id)}`;
+    }
+
     private _samlLink(id: string)
     {
-        const path = `/saml/${encodeURIComponent(id)}`;
-        return html`<a href=${adminHref(path)} @click=${(e: MouseEvent) => adminLinkClick(e, path)}>${id}</a>`;
+        return html`
+            <a href=${adminHref(AdminConfigPage._samlPath(id))} data-provider-id=${id} @click=${this._onSamlLinkClick}>${id}</a>
+        `;
+    }
+
+    private _onSamlLinkClick(e: MouseEvent): void
+    {
+        adminLinkClick(e, AdminConfigPage._samlPath((e.currentTarget as HTMLElement).dataset.providerId!));
     }
 
     private _status(p: ProviderRow)
