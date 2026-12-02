@@ -382,10 +382,6 @@ body {
 }
 
 /* The SAML provider form. */
-.admin-form {
-    max-width: 40rem;
-}
-
 .admin-form h2 {
     margin-bottom: 0;
 }

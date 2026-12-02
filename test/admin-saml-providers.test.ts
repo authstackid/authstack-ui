@@ -237,6 +237,39 @@ describe('adding a SAML provider', () =>
         expect(text(el.querySelector('#saml-form-idpEntityId-error'))).toContain("needs the IdP's metadata");
     });
 
+    it.each([
+        ['metadataRefreshIntervalHours', '24h', 'Metadata refresh interval must be a number of hours'],
+        ['httpTimeoutSeconds', '1.5', 'HTTP timeout must be a whole number of seconds'],
+        ['httpTimeoutSeconds', 'sixty', 'HTTP timeout must be a whole number of seconds'],
+    ])('refuses %s typed as %s by its field, in the open Advanced section, and sends nothing', async (field, typed, message) =>
+    {
+        stubGet({ '/admin/api/saml/providers': list() });
+        const send = stubSend({ ok: true, status: 201, data: stored });
+        const el = await mount<AdminSamlFormPage>('admin-saml-form-page');
+
+        await type(el, field, typed);
+        await submit(el);
+
+        expect(send).not.toHaveBeenCalled();
+        expect(text(el.querySelector(`#saml-form-${field}-error`))).toContain(message);
+        expect(el.querySelector('details')!.hasAttribute('open')).toBe(true);
+        expect(text(el.querySelector('.admin-form__errors'))).toBe('One field needs a change.');
+    });
+
+    it('sends an empty number as null, for the default', async () =>
+    {
+        stubGet({ '/admin/api/saml/providers': list() });
+        const send = stubSend({ ok: true, status: 201, data: stored });
+        const el = await mount<AdminSamlFormPage>('admin-saml-form-page');
+
+        await type(el, 'metadataRefreshIntervalHours', ' ');
+        await type(el, 'httpTimeoutSeconds', ' 30 ');
+        await submit(el);
+
+        expect(send).toHaveBeenCalledWith('POST', '/admin/api/saml/providers',
+            expect.objectContaining({ metadataRefreshIntervalHours: null, httpTimeoutSeconds: 30 }));
+    });
+
     it('says why the form can\'t be used when no provider can be added', async () =>
     {
         stubGet({ '/admin/api/saml/providers': list({ canAdd: false, cannotAddReason: 'Set AuthStack:Saml:SpEntityId first.' }) });

@@ -73,11 +73,20 @@ function fieldsOf(stored: StoredSamlProvider): Fields
     };
 }
 
-/** A number field as the backend reads it: null when empty, which takes its default. */
-function numberOf(value: string): number | null
+/** The fields of the Advanced section, which opens when one of them is refused. */
+const ADVANCED: readonly string[] = ['metadataRefreshIntervalHours', 'httpTimeoutSeconds'];
+
+/**
+ * A number field as the backend reads it: null when empty, which takes its default. Text that isn't
+ * the number the field takes is undefined, for the form to refuse: sent, `NaN` would go as `null` and
+ * the backend would save its default in place of what was typed.
+ */
+function numberOf(value: string, whole: boolean): number | null | undefined
 {
     const trimmed = value.trim();
-    return trimmed === '' ? null : Number(trimmed);
+    if (trimmed === '') return null;
+    const number = Number(trimmed);
+    return Number.isFinite(number) && (!whole || Number.isInteger(number)) ? number : undefined;
 }
 
 /**
@@ -193,6 +202,20 @@ export class AdminSamlFormPage extends LitElement
         if (this._saving) return;
 
         const f = this._fields;
+        const hours = numberOf(f.metadataRefreshIntervalHours, false);
+        const seconds = numberOf(f.httpTimeoutSeconds, true);
+        const typos: Record<string, string[]> = {};
+        if (hours === undefined)
+            typos.metadataRefreshIntervalHours = ['Metadata refresh interval must be a number of hours, such as 12.'];
+        if (seconds === undefined)
+            typos.httpTimeoutSeconds = ['HTTP timeout must be a whole number of seconds, such as 60.'];
+        if (Object.keys(typos).length > 0)
+        {
+            this._fieldErrors = typos;
+            this._errors = [`${Object.keys(typos).length === 1 ? 'One field needs' : `${Object.keys(typos).length} fields need`} a change.`];
+            return;
+        }
+
         const fromMetadata = f.idpSource === 'metadata';
         const body = {
             id: this._isEdit ? undefined : f.id.trim(),
@@ -206,8 +229,8 @@ export class AdminSamlFormPage extends LitElement
             nameIdFormat: f.nameIdFormat,
             signRequests: f.signRequests,
             forceAuthn: f.forceAuthn,
-            metadataRefreshIntervalHours: numberOf(f.metadataRefreshIntervalHours),
-            httpTimeoutSeconds: numberOf(f.httpTimeoutSeconds),
+            metadataRefreshIntervalHours: hours,
+            httpTimeoutSeconds: seconds,
             version: this._version ?? undefined,
         };
 
@@ -295,7 +318,7 @@ export class AdminSamlFormPage extends LitElement
                 </dl>
             </section>
 
-            <form class="admin-form rl-column rl-gap-m" novalidate @submit=${this._onSubmit}>
+            <form class="admin-form rl-column rl-gap-m rl-width-m" novalidate @submit=${this._onSubmit}>
                 <h2>2. The provider</h2>
                 ${this._errors.length > 0 ? html`
                     <div class="admin-form__errors" role="alert">
@@ -342,7 +365,7 @@ export class AdminSamlFormPage extends LitElement
                 ${this._check('forceAuthn', 'Ask the IdP to sign in again', 'Even when the person has a session there.')}
                 ${this._check('enabled', 'On', 'People may sign in with it. Off, it refuses sign-in and isn\'t found by its domain.')}
 
-                <details>
+                <details ?open=${ADVANCED.some(field => this._fieldErrors[field])}>
                     <summary>Advanced</summary>
                     <div class="rl-column rl-gap-m">
                         ${this._text('metadataRefreshIntervalHours', 'Metadata refresh interval, in hours', 'How long the IdP\'s metadata is kept before it is fetched again.')}
