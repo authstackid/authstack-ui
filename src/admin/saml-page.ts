@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { adminApi } from './admin-api.js';
-import { adminHref, adminLinkClick } from './admin-router.js';
+import { adminHref, adminLinkClick, adminNavigate } from './admin-router.js';
 
 interface CertificateFact
 {
@@ -60,10 +60,38 @@ interface OutcomeCount
     count:   number;
 }
 
+/** A provider added in the admin area, all of it: nothing about an IdP is secret. */
+export interface StoredSamlProvider
+{
+    id:                           string;
+    name:                         string;
+    enabled:                      boolean;
+    version:                      number;
+    metadataUrl:                  string | null;
+    idpEntityId:                  string | null;
+    ssoUrl:                       string | null;
+    idpCertificate:               string | null;
+    emailDomains:                 string[];
+    nameIdFormat:                 string;
+    signRequests:                 boolean;
+    forceAuthn:                   boolean;
+    metadataRefreshIntervalHours: number;
+    httpTimeoutSeconds:           number;
+    createdBy:                    string;
+    createdAt:                    string;
+    updatedBy:                    string;
+    updatedAt:                    string;
+}
+
 export interface SamlPageResponse
 {
-    id:        string;
-    recording: boolean;
+    id:              string;
+    name:            string;
+    source:          'settings' | 'admin';
+    enabled:         boolean;
+    stored:          StoredSamlProvider | null;
+    canSignRequests: boolean;
+    recording:       boolean;
     ringSize:  number;
     giveToIdp:
     {
@@ -119,7 +147,8 @@ export function outcomeLabel(outcome: string, reason: string | null): string
 /**
  * One SAML provider: the values to give the IdP, what the app trusts, and the record of recent
  * sign-in attempts, each refused or unanswered one with the side to fix and what to change. An
- * attempt is found by the reference its error screen showed the customer's IT admin.
+ * attempt is found by the reference its error screen showed the customer's IT admin. A provider added
+ * here is edited, turned off and on, and deleted here; one from the settings is changed there.
  */
 @customElement('admin-saml-page')
 export class AdminSamlPage extends LitElement
@@ -133,6 +162,8 @@ export class AdminSamlPage extends LitElement
     @state() private accessor _referenceInput = '';
     @state() private accessor _found: SamlAttempt | null = null;
     @state() private accessor _findError: string | null = null;
+    @state() private accessor _working = false;
+    @state() private accessor _actionError: string | null = null;
 
     override createRenderRoot(): HTMLElement
     {
@@ -146,6 +177,7 @@ export class AdminSamlPage extends LitElement
             this._page = null;
             this._found = null;
             this._findError = null;
+            this._actionError = null;
         }
     }
 
@@ -162,7 +194,7 @@ export class AdminSamlPage extends LitElement
         this._error = null;
         this._notFound = false;
 
-        const result = await adminApi.getJson<SamlPageResponse>(`/admin/api/saml/${encodeURIComponent(providerId)}`);
+        const result = await adminApi.getJson<SamlPageResponse>(`/admin/api/saml/providers/${encodeURIComponent(providerId)}`);
         if (providerId !== this.providerId) return;
         this._loading = false;
 
@@ -185,7 +217,7 @@ export class AdminSamlPage extends LitElement
         this._findError = null;
 
         const result = await adminApi.getJson<SamlAttempt>(
-            `/admin/api/saml/${encodeURIComponent(this.providerId)}/attempts/${encodeURIComponent(reference)}`);
+            `/admin/api/saml/providers/${encodeURIComponent(this.providerId)}/attempts/${encodeURIComponent(reference)}`);
         if (result.ok) this._found = result.data;
         else this._findError = result.status === 404
             ? `No attempt with reference ${reference} in the record. It may have been pushed out by newer ones.`
@@ -197,9 +229,49 @@ export class AdminSamlPage extends LitElement
         this._referenceInput = (e.target as HTMLInputElement).value;
     }
 
-    private _backToConfig(e: MouseEvent): void
+    private _backToList(e: MouseEvent): void
     {
-        adminLinkClick(e, '/config');
+        adminLinkClick(e, '/saml');
+    }
+
+    private _onEdit(e: MouseEvent): void
+    {
+        adminLinkClick(e, `/saml/${encodeURIComponent(this.providerId)}/edit`);
+    }
+
+    private async _onToggle(): Promise<void>
+    {
+        const page = this._page;
+        if (this._working || !page) return;
+        const action = page.enabled ? 'disable' : 'enable';
+        if (page.enabled && !window.confirm(
+            `Turn ${page.name} off? People can't sign in with it until it is on again. Its setup and its record of attempts stay.`))
+            return;
+
+        this._working = true;
+        this._actionError = null;
+        const result = await adminApi.postJson(`/admin/api/saml/providers/${encodeURIComponent(page.id)}/${action}`);
+        this._working = false;
+
+        if (result.ok) { void this._load(); return; }
+        this._actionError = `Could not turn this provider ${page.enabled ? 'off' : 'on'} (${result.status}).`;
+    }
+
+    private async _onDelete(): Promise<void>
+    {
+        const page = this._page;
+        if (this._working || !page) return;
+        if (!window.confirm(
+            `Delete ${page.name}? Its setup and its record of attempts go. The accounts made through it stay, and can sign in another way.`))
+            return;
+
+        this._working = true;
+        this._actionError = null;
+        const result = await adminApi.deleteJson(`/admin/api/saml/providers/${encodeURIComponent(page.id)}`);
+        this._working = false;
+
+        if (result.ok) { adminNavigate('/saml'); return; }
+        this._actionError = `Could not delete this provider (${result.status}).`;
     }
 
     private static _formatDate(iso: string | null): string
@@ -212,8 +284,8 @@ export class AdminSamlPage extends LitElement
     override render()
     {
         return html`
-            <a href=${adminHref('/config')} @click=${this._backToConfig}>&larr; Config</a>
-            <h1>SAML: ${this.providerId}</h1>
+            <a href=${adminHref('/saml')} @click=${this._backToList}>&larr; SAML</a>
+            <h1>SAML: ${this._page?.name ?? this.providerId}</h1>
 
             ${this._loading ? html`<p>Loading…</p>` : nothing}
             ${this._notFound ? html`<p>No SAML provider with this id.</p>` : nothing}
@@ -225,6 +297,8 @@ export class AdminSamlPage extends LitElement
     private _content(page: SamlPageResponse)
     {
         return html`
+            ${this._about(page)}
+
             <section class="rl-column rl-gap-s">
                 <h2>Give these to the IdP</h2>
                 <dl class="admin-profile">
@@ -306,6 +380,37 @@ export class AdminSamlPage extends LitElement
                         <tbody>${page.attempts.map(a => this._attemptRow(a))}</tbody>
                     </table>
                 `}
+            </section>
+        `;
+    }
+
+    /** Where the provider comes from, whether it is on, and what can be done with it here. */
+    private _about(page: SamlPageResponse)
+    {
+        const stored = page.stored;
+        return html`
+            <section class="rl-column rl-gap-s">
+                <dl class="admin-profile">
+                    <dt>Id</dt><dd><code>${page.id}</code></dd>
+                    <dt>Source</dt><dd>${stored ? 'Added here' : 'The app\'s settings, where it is changed'}</dd>
+                    <dt>Sign-in</dt><dd>${page.enabled
+                        ? html`<span class="admin-status">On</span>`
+                        : html`<span class="admin-status admin-status--locked">Off</span> — people can't sign in with it`}</dd>
+                    ${stored ? html`
+                        <dt>Added</dt><dd>${AdminSamlPage._formatDate(stored.createdAt)} by ${stored.createdBy}</dd>
+                        <dt>Last changed</dt><dd>${AdminSamlPage._formatDate(stored.updatedAt)} by ${stored.updatedBy}</dd>
+                    ` : nothing}
+                </dl>
+                ${stored ? html`
+                    <div class="rl-row rl-gap-s">
+                        <a class="admin-btn" href=${adminHref(`/saml/${encodeURIComponent(page.id)}/edit`)} @click=${this._onEdit}>Edit</a>
+                        <button class="admin-btn ${page.enabled ? 'admin-btn--danger' : ''}" ?disabled=${this._working} @click=${this._onToggle}>
+                            ${page.enabled ? 'Turn off' : 'Turn on'}
+                        </button>
+                        <button class="admin-btn admin-btn--danger" ?disabled=${this._working} @click=${this._onDelete}>Delete</button>
+                    </div>
+                ` : nothing}
+                ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : nothing}
             </section>
         `;
     }

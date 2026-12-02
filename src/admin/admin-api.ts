@@ -5,6 +5,20 @@ export type JsonResult<T> =
     | { ok: true; data: T }
     | { ok: false; status: number };
 
+/** A refusal's body, as the admin write endpoints answer it: a code, a sentence, and for a form the
+ *  field each refusal names. */
+export interface AdminRefusal
+{
+    error:    string;
+    message:  string;
+    errors?:  { field: string | null; message: string }[];
+}
+
+/** A write whose answer the page reads either way: the saved record, or why it was refused. */
+export type SendResult<T> =
+    | { ok: true; status: number; data: T }
+    | { ok: false; status: number; refusal: AdminRefusal | null };
+
 class AdminApi
 {
     private _root = '';
@@ -111,6 +125,22 @@ class AdminApi
         if (res === null) return { ok: false, status: 401 };
         if (!res.ok) return { ok: false, status: res.status };
         return { ok: true, data: undefined };
+    }
+
+    /** POSTs or PUTs a JSON body and decodes the answer, a refusal's included, for a form that shows
+     *  what each field was refused for. */
+    async sendJson<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<SendResult<T>>
+    {
+        const res = await this.authFetch(path, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (res === null) return { ok: false, status: 401, refusal: null };
+        const answer = await res.json().catch(() => null) as unknown;
+        if (res.ok) return { ok: true, status: res.status, data: answer as T };
+        const refusal = answer && typeof answer === 'object' && 'message' in answer ? answer as AdminRefusal : null;
+        return { ok: false, status: res.status, refusal };
     }
 
     postJson(path: string, body?: unknown): Promise<JsonResult<void>>

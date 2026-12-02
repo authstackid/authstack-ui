@@ -65,7 +65,11 @@ describe('admin routes', () =>
         ['/authstack/admin/users/%E0%A4%A', { page: 'user', userId: '%E0%A4%A' }],
         ['/authstack/admin/config', { page: 'config' }],
         ['/authstack/admin/saml/acme', { page: 'saml', providerId: 'acme' }],
-        ['/authstack/admin/saml', { page: 'dashboard' }],
+        ['/authstack/admin/saml/acme/edit', { page: 'saml-edit', providerId: 'acme' }],
+        ['/authstack/admin/saml', { page: 'saml-list' }],
+        ['/authstack/admin/saml-add', { page: 'saml-add' }],
+        // A provider may be called anything a slug can be, "new" and "add" among them.
+        ['/authstack/admin/saml/add', { page: 'saml', providerId: 'add' }],
         ['/authstack/admin/nowhere', { page: 'dashboard' }],
     ])('parses %s', (path, route) =>
     {

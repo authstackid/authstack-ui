@@ -368,3 +368,77 @@ body {
     margin-top: 0.25rem;
     color: var(--admin-text-muted);
 }
+
+.admin-btn--primary {
+    border-color: var(--admin-accent);
+    font-weight: 600;
+}
+
+/* A link drawn as a button keeps the button's colours, not the main area's link colour. */
+.admin-main a.admin-btn {
+    display: inline-block;
+    color: var(--admin-text);
+    text-decoration: none;
+}
+
+/* The SAML provider form. */
+.admin-form {
+    max-width: 40rem;
+}
+
+.admin-form h2 {
+    margin-bottom: 0;
+}
+
+.admin-fieldset {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+}
+
+.admin-fieldset legend {
+    padding: 0 0.25rem;
+    font-weight: 600;
+}
+
+.admin-field label {
+    font-weight: 600;
+}
+
+.admin-input {
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 6px;
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    font: inherit;
+}
+
+textarea.admin-input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+}
+
+.admin-input[aria-invalid="true"] {
+    border-color: var(--admin-danger);
+}
+
+.admin-field__hint {
+    margin: 0;
+    color: var(--admin-text-muted);
+    font-size: 0.8rem;
+}
+
+.admin-field__error p,
+.admin-form__errors p {
+    margin: 0;
+    color: var(--admin-danger);
+}
+
+.admin-form__errors {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--admin-danger);
+    border-radius: 8px;
+}
