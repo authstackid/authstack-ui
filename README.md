@@ -93,6 +93,7 @@ On your sign-in route, one `<authstack-sign-in>`. It draws one button or form pe
 | `{ id, label }` | A button for a provider from the backend's `Providers`, such as `github`. `icon` is an image URL in place of the built-in one, or `false` for none |
 | `{ type: 'divider', label }` | A divider |
 | `{ id: 'magic-link' }` | An email form, with `label`, `placeholder` and `submitLabel`. Needs the magic link provider on the backend |
+| `{ id: 'sso' }` | **Sign in with SSO**: an address field whose domain picks the SAML provider, and a submit that goes to its sign-in, with `label`, `placeholder` and `submitLabel`. Beside a `magic-link` item it starts as a button, `label`, that opens the field. Needs a SAML provider on the backend that lists the address's domain |
 | `{ id: 'passkey' }` | A button that opens the browser's passkey prompt. With a `magic-link` item, the link's email field also offers the device's passkeys in its autofill. Goes beside another item: a person adds a passkey once signed in. Needs the passkey provider on the backend |
 
 `<authstack-sign-in>` has one attribute:

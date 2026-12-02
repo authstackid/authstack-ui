@@ -37,7 +37,7 @@ export interface MagicLinkConfig {
  */
 export interface SsoConfig {
     id:           'sso';
-    /** The button that opens the address field, and the form's heading. */
+    /** The text of the button that opens the address field beside a magic-link item, and the form's accessible name. */
     label?:       string;
     placeholder?: string;
     submitLabel?: string;

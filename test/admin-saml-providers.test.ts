@@ -370,10 +370,13 @@ describe('a SAML provider\'s page', () =>
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         const el = await mount<AdminSamlPage>('admin-saml-page', 'acme');
 
+        stubGet({ '/admin/api/saml/providers/acme': page({ enabled: false, stored: { ...stored, enabled: false } }) });
         el.querySelector<HTMLButtonElement>('button.admin-btn')!.click();
         await settle(el);
 
         expect(post).toHaveBeenCalledWith('/admin/api/saml/providers/acme/disable');
+        expect(text(el)).toContain("Off — people can't sign in with it");
+        expect(text(el.querySelector('button.admin-btn'))).toBe('Turn on');
     });
 
     it('turns a provider that is off on without asking', async () =>
