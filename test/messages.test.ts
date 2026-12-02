@@ -10,6 +10,7 @@ const KEYS = Object.keys(DEFAULT_MESSAGES) as MessageKey[];
 // would show the braces to the person.
 const PLACEHOLDERS: Partial<Record<MessageKey, string[]>> = {
     'callback.try_again': ['provider'],
+    'callback.reference': ['ref'],
     'magic_link.sent_body': ['email'],
     'device_manager.meta': ['added', 'lastUsed'],
     'device_manager.rename_label': ['name'],

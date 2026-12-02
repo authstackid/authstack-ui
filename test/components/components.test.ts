@@ -241,6 +241,41 @@ describe('<authstack-callback>', () =>
             });
         }
 
+        it('shows the reference that finds the attempt in the admin area', async () =>
+        {
+            setParams({ error: 'provider_setup_error', reason: 'audience', provider: 'acme', ref: '042Xk3-_' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__reference')?.textContent?.trim()).to.equal(
+                'Reference: 042Xk3-_. The administrator of this app can find this sign-in by it.');
+        });
+
+        for (const ref of ['short', '042Xk3ab9', '<b>Hi</b>', '042 Xk3a'])
+        {
+            it(`shows no reference in another form than the backend writes (${ref})`, async () =>
+            {
+                setParams({ error: 'provider_setup_error', reason: 'audience', ref });
+
+                const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+                await elementUpdated(el);
+
+                expect(el.querySelector('.authstack-callback__reference')).to.not.exist;
+                expect(el.textContent).to.not.contain(ref);
+            });
+        }
+
+        it('shows a reference only for a setup error', async () =>
+        {
+            setParams({ error: 'csrf_missing', provider: 'acme', ref: '042Xk3ab' });
+
+            const el = await fixture<AuthStackCallback>(html`<authstack-callback></authstack-callback>`);
+            await elementUpdated(el);
+
+            expect(el.querySelector('.authstack-callback__reference')).to.not.exist;
+        });
+
         it('reads a reason only for a setup error', async () =>
         {
             setParams({ error: 'state_replayed', reason: 'audience' });

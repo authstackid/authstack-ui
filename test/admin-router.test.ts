@@ -64,6 +64,8 @@ describe('admin routes', () =>
         ['/authstack/admin/users/100%', { page: 'user', userId: '100%' }],
         ['/authstack/admin/users/%E0%A4%A', { page: 'user', userId: '%E0%A4%A' }],
         ['/authstack/admin/config', { page: 'config' }],
+        ['/authstack/admin/saml/acme', { page: 'saml', providerId: 'acme' }],
+        ['/authstack/admin/saml', { page: 'dashboard' }],
         ['/authstack/admin/nowhere', { page: 'dashboard' }],
     ])('parses %s', (path, route) =>
     {
