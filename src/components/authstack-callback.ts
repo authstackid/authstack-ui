@@ -48,6 +48,9 @@ const SETUP_REASONS = {
     request: 'callback.setup_request',
 } as const satisfies Record<ProviderSetupReason, MessageKey>;
 
+/** The reference of a SAML attempt, as the backend writes it: 8 letters, digits, `-` or `_`. */
+const ATTEMPT_REFERENCE = /^[A-Za-z0-9_-]{8}$/;
+
 /** Codes where the identity was refused rather than the flow breaking. They read differently and
  *  hosts style them differently, so they carry their own modifier class. */
 const REFUSAL_CODES = new Set<string>(['email_unverified', 'email_unverified_action_required', 'user_locked'] satisfies ErrorCode[]);
@@ -73,6 +76,7 @@ export class AuthStackCallback extends LitElement
     @state() private accessor _error: string | null = null;
     @state() private accessor _failureCode: string | null = null;
     @state() private accessor _failureReason: string | null = null;
+    @state() private accessor _failureReference: string | null = null;
     @state() private accessor _failedProvider: string | null = null;
 
     override createRenderRoot(): HTMLElement
@@ -118,6 +122,7 @@ export class AuthStackCallback extends LitElement
             this._failureCode = failure;
             this._failedProvider = AuthStackCallback.readParam('provider');
             this._failureReason = AuthStackCallback.readParam('reason');
+            this._failureReference = AuthStackCallback.readParam('ref');
             return;
         }
 
@@ -226,6 +231,12 @@ export class AuthStackCallback extends LitElement
             ? SETUP_REASONS[this._failureReason as ProviderSetupReason]
             : undefined;
         const wording = message(reason ?? FAILURE_CODES.find(known => known === this._failureCode) ?? 'callback.failed');
+        // A setup error's reference to the attempt, which the IT admin quotes to the app's admin. Shown
+        // only in the form the backend writes it: free text from a link is never put on the page.
+        const reference = this._failureCode === 'provider_setup_error' && this._failureReference
+            && ATTEMPT_REFERENCE.test(this._failureReference)
+            ? this._failureReference
+            : undefined;
         // A refusal and a broken flow read differently, so hosts get separate hooks for them.
         const modifier = this._failureCode && REFUSAL_CODES.has(this._failureCode)
             ? 'authstack-callback--refused'
@@ -242,6 +253,10 @@ export class AuthStackCallback extends LitElement
         return html`
             <div class="authstack-callback ${modifier}" role="alert">
                 <p class="authstack-callback__message">${wording}</p>
+                ${reference
+                    ? html`<p class="authstack-callback__reference">${message('callback.reference', { ref: reference })}</p>`
+                    : nothing
+                }
                 ${refused
                     ? html`
                         <button

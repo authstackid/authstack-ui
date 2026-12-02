@@ -347,3 +347,24 @@ body {
     color: var(--admin-danger);
     font-weight: 600;
 }
+
+/* The side of a SAML setup an attempt's line points to. */
+.admin-side {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 999px;
+    background: var(--admin-bg-elev);
+    white-space: nowrap;
+}
+
+.admin-saml-counts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.admin-table details {
+    margin-top: 0.25rem;
+    color: var(--admin-text-muted);
+}

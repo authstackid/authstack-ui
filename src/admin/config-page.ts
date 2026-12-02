@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { adminApi } from './admin-api.js';
+import { adminHref, adminLinkClick } from './admin-router.js';
 
 interface ProviderRow
 {
@@ -103,9 +104,10 @@ export class AdminConfigPage extends LitElement
         return html`
             <section class="rl-column rl-gap-s">
                 <p class="rl-color-text-muted">
-                    The OAuth providers configured for this deployment. Client secrets are never
+                    The providers configured for this deployment. Client secrets are never
                     shown — only a fingerprint, so you can confirm two environments load the same
-                    value.
+                    value. A SAML provider's name leads to its page: what to give the IdP, and its
+                    recent sign-in attempts.
                 </p>
 
                 ${this._providers.length === 0 ? html`<p>No providers configured.</p>` : html`
@@ -133,7 +135,7 @@ export class AdminConfigPage extends LitElement
     {
         return html`
             <tr>
-                <td>${p.id}</td>
+                <td>${p.type === 'saml' ? this._samlLink(p.id) : p.id}</td>
                 <td>${p.type}</td>
                 <td>${this._status(p)}</td>
                 <td>${p.clientId || '—'}</td>
@@ -141,6 +143,12 @@ export class AdminConfigPage extends LitElement
                 <td>${p.tenant || '—'}</td>
             </tr>
         `;
+    }
+
+    private _samlLink(id: string)
+    {
+        const path = `/saml/${encodeURIComponent(id)}`;
+        return html`<a href=${adminHref(path)} @click=${(e: MouseEvent) => adminLinkClick(e, path)}>${id}</a>`;
     }
 
     private _status(p: ProviderRow)

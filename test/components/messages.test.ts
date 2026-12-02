@@ -260,6 +260,8 @@ describe('every message', () =>
             record(await renderCallback({ error: 'provider_setup_error', reason, provider: 'acme' }));
             restoreUrl();
         }
+        record(await renderCallback({ error: 'provider_setup_error', reason: 'audience', provider: 'acme', ref: '042Xk3ab' }));
+        restoreUrl();
         record(await renderCallback({ error: 'a_code_a_newer_backend_added', provider: 'github' }));
         restoreUrl();
         record(await renderCallback());

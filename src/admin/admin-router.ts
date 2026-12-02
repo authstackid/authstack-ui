@@ -4,7 +4,8 @@ export type AdminRoute =
     | { page: 'dashboard' }
     | { page: 'users' }
     | { page: 'user'; userId: string }
-    | { page: 'config' };
+    | { page: 'config' }
+    | { page: 'saml'; providerId: string };
 
 /** Parses the path below the area's root into a route. Unknown paths — including the root itself —
  *  fall back to the Dashboard rather than a dead end, matching the page being "the same HTML for
@@ -23,6 +24,8 @@ export function parseRoute(): AdminRoute
         return { page: 'users' };
     if (parts[0] === 'config')
         return { page: 'config' };
+    if (parts[0] === 'saml' && parts[1])
+        return { page: 'saml', providerId: decodeSegment(parts[1]) };
 
     return { page: 'dashboard' };
 }

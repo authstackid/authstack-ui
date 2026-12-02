@@ -10,6 +10,7 @@ import './dashboard-page.js';
 import './users-page.js';
 import './user-detail-page.js';
 import './config-page.js';
+import './saml-page.js';
 
 interface SelfResponse
 {
@@ -171,7 +172,7 @@ export class AdminApp extends LitElement
                 <nav aria-label="Admin sections" class="rl-column rl-gap-xs">
                     ${this._link('/', 'Dashboard', DASHBOARD_ICON, this._route.page === 'dashboard')}
                     ${this._link('/users', 'Users', USERS_ICON, this._route.page === 'users' || this._route.page === 'user')}
-                    ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config')}
+                    ${this._link('/config', 'Config', CONFIG_ICON, this._route.page === 'config' || this._route.page === 'saml')}
                 </nav>
                 <span class="admin-sidebar-version" title="AuthStack version">(${this.version})</span>
             </div>
@@ -198,6 +199,8 @@ export class AdminApp extends LitElement
             return html`<admin-users-page></admin-users-page>`;
         if (this._route.page === 'config')
             return html`<admin-config-page></admin-config-page>`;
+        if (this._route.page === 'saml')
+            return html`<admin-saml-page .providerId=${this._route.providerId}></admin-saml-page>`;
         return html`<admin-dashboard-page></admin-dashboard-page>`;
     }
 }

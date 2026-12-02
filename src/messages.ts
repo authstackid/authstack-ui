@@ -75,6 +75,8 @@ export const DEFAULT_MESSAGES = {
     'callback.setup_clock': 'Single sign-on is not set up correctly: the response is outside its time window. Check the clocks of both servers.',
     'callback.setup_name_id': 'Single sign-on is not set up correctly: the identity provider sent no usable email address. Send the EmailAddress NameID format, or a persistent NameID with an email attribute.',
     'callback.setup_request': 'Single sign-on is not set up correctly: the identity provider ignored the sign-in request of this app. Allow sign-ins started from the app.',
+    // A setup error's reference, which finds the attempt in the app's admin area.
+    'callback.reference': 'Reference: {ref}. The administrator of this app can find this sign-in by it.',
 
     // ── <authstack-sign-in> ──
     'sign_in.signing_in': 'Signing in…',
