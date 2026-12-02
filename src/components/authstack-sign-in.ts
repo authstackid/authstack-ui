@@ -1,7 +1,7 @@
 import { LitElement, adoptStyles, css, html, nothing, render as renderTemplate, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig } from '../config.js';
+import { getConfig, redirectIfSignedIn, redirectIfSignedInAfterRestore, type MagicLinkConfig, type PasskeyConfig, type SsoConfig } from '../config.js';
 import { authManager, type LicenseStatus } from '../auth-manager.js';
 import type { ErrorCode, ErrorResponse } from '../contract.js';
 import { message } from '../messages.js';
@@ -41,6 +41,14 @@ const ICONS: Record<string, ReturnType<typeof html>> = {
 const MAIL_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2" y="4" width="20" height="16" rx="2"/>
     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+</svg>`;
+
+// The "Sign in with SSO" item's mark, a key, drawn in currentColor like the mail icon: our own control.
+const SSO_ICON = html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="7.5" cy="15.5" r="4.5"/>
+    <path d="m10.7 12.3 9.8-9.8"/>
+    <path d="m16 7 3 3"/>
+    <path d="m19 4 2 2"/>
 </svg>`;
 
 // These styles live in the shadow root so host-page CSS cannot restyle or hide the credit the way
@@ -115,6 +123,20 @@ function magicLinkFailure(code: ErrorCode | undefined): string
     }
 }
 
+/**
+ * Wording for an address "Sign in with SSO" found no provider for, by the code `/saml/discover` answers
+ * with: 404 `sso_not_found` and 400 `invalid_email`; the rest, and a request that never arrived, read the same.
+ */
+function ssoFailure(code: ErrorCode | undefined): string
+{
+    switch (code)
+    {
+        case 'sso_not_found': return message('sso_not_found');
+        case 'invalid_email': return message('invalid_email');
+        default: return message('sso.failed');
+    }
+}
+
 @customElement('authstack-sign-in')
 export class AuthStackSignIn extends LitElement
 {
@@ -123,12 +145,21 @@ export class AuthStackSignIn extends LitElement
     @state() private accessor _mlEmail: string = '';
     @state() private accessor _mlStatus: 'idle' | 'submitting' | 'sent' = 'idle';
     @state() private accessor _mlError: string | null = null;
+    // "Sign in with SSO": closed, it is a button that opens its field; open, the field and its submit.
+    // Undefined until the first render decides: open from the start unless a magic link's field is
+    // beside it, so the page never starts with two address fields.
+    @state() private accessor _ssoOpen: boolean | undefined = undefined;
+    @state() private accessor _ssoEmail: string = '';
+    @state() private accessor _ssoStatus: 'idle' | 'submitting' | 'going' = 'idle';
+    @state() private accessor _ssoError: string | null = null;
     @query('.authstack-sign-in__ml-sent') private accessor _sentPanel!: HTMLElement | null;
     @query('.authstack-sign-in__ml-input') private accessor _mlField!: HTMLInputElement | null;
     @query('authstack-passkey-sign-in') private accessor _passkey!: AuthStackPasskeySignIn | null;
+    @query('.authstack-sign-in__sso-input') private accessor _ssoField!: HTMLInputElement | null;
 
     // Per instance, so the label of a second <authstack-sign-in> on the page names its own field.
     private readonly _mlEmailId = uniqueId('authstack-ml-email');
+    private readonly _ssoEmailId = uniqueId('authstack-sso-email');
 
     // Attribution renders into its own shadow root while the controls stay in light DOM for app
     // CSS. The root is open on purpose: it exists to stop stylesheets hiding the credit, not script,
@@ -150,6 +181,7 @@ export class AuthStackSignIn extends LitElement
     {
         if (!e.persisted) return;
         this._loadingProvider = null;
+        if (this._ssoStatus === 'going') this._ssoStatus = 'idle';
         if (!this.noRedirect) void redirectIfSignedInAfterRestore();
     };
 
@@ -186,12 +218,23 @@ export class AuthStackSignIn extends LitElement
         authManager.removeEventListener('license', this._onLicense);
     }
 
+    // Decided before the first render with a config, so setting it schedules no second update.
+    protected override willUpdate(): void
+    {
+        const config = getConfig();
+        if (this._ssoOpen === undefined && config)
+            this._ssoOpen = !config.signInItems.some(item => 'id' in item && item.id === 'magic-link');
+    }
+
     // The "sent" panel takes the form's place, and "Send again" brings the form back. Focus follows
     // each, so a keyboard or a screen reader is where the change is, and the panel's text is read out.
     // The field that comes back is the one the passkey autofill attaches to, so its request starts again:
     // a restart while the panel was there, after the passkey prompt, found no field and stopped.
     protected override updated(changed: PropertyValues): void
     {
+        // Opened by its button, the SSO field takes the focus, where the person types next.
+        if (changed.get('_ssoOpen') === false && this._ssoOpen) this._ssoField?.focus();
+
         if (!changed.has('_mlStatus')) return;
 
         if (this._mlStatus === 'sent')
@@ -276,6 +319,50 @@ export class AuthStackSignIn extends LitElement
         }
     }
 
+    private openSso(): void
+    {
+        this._ssoOpen = true;
+    }
+
+    /** Finds the SAML provider of the address's domain, and goes to its sign-in. */
+    private async handleSsoSubmit(e: Event): Promise<void>
+    {
+        e.preventDefault();
+        const email = this._ssoEmail.trim();
+        const config = getConfig();
+        if (!email || !config) return;
+
+        this._ssoStatus = 'submitting';
+        this._ssoError = null;
+
+        try
+        {
+            const res = await fetch(`${config.baseUrl}/saml/discover`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email }),
+            });
+            const body = await res.json().catch(() => ({})) as Partial<ErrorResponse> & { provider?: string };
+
+            if (!res.ok || typeof body.provider !== 'string')
+            {
+                this._ssoStatus = 'idle';
+                this._ssoError = ssoFailure(body.error);
+                return;
+            }
+
+            // The controls stay disabled while the browser leaves for the IdP.
+            this._ssoStatus = 'going';
+            window.location.href = `${config.baseUrl}/saml/${encodeURIComponent(body.provider)}/login`;
+        }
+        catch
+        {
+            // The request never arrived, or the answer could not be read.
+            this._ssoStatus = 'idle';
+            this._ssoError = ssoFailure(undefined);
+        }
+    }
+
     override render()
     {
         const config = getConfig();
@@ -290,8 +377,8 @@ export class AuthStackSignIn extends LitElement
             `;
         }
 
-        // Any in-flight action (OAuth redirect or magic-link submit) disables all other controls.
-        const anyBusy = this._loadingProvider !== null || this._mlStatus === 'submitting';
+        // Any in-flight action (OAuth redirect, magic-link submit or SSO lookup) disables all other controls.
+        const anyBusy = this._loadingProvider !== null || this._mlStatus === 'submitting' || this._ssoStatus !== 'idle';
         // With a passkey item beside it, the magic link's field is the one whose autofill offers this
         // device's passkeys: "webauthn" is the token the browser looks for, and the passkey item starts
         // the request behind it. One field for both, so the page never asks for the email twice.
@@ -378,6 +465,12 @@ export class AuthStackSignIn extends LitElement
                 `;
             }
 
+            // "Sign in with SSO" — the address's domain picks the SAML provider.
+            if (p.id === 'sso')
+            {
+                return this.renderSso(p as SsoConfig, anyBusy);
+            }
+
             // OAuth / OIDC / SAML provider — redirect button.
             const provider = p as import('../config.js').ProviderConfig;
             const isLoading = this._loadingProvider === provider.id;
@@ -410,6 +503,60 @@ export class AuthStackSignIn extends LitElement
                 </button>
             `;
         })}`;
+    }
+
+    private renderSso(sso: SsoConfig, anyBusy: boolean)
+    {
+        const label = sso.label ?? message('sso.label');
+
+        if (!this._ssoOpen)
+        {
+            // Carries __btn and the same __icon / __label pair as the provider buttons, so it is one more
+            // option in the list to a host stylesheet.
+            return html`
+                <button
+                    class="authstack-sign-in__btn authstack-sign-in__sso-open"
+                    ?disabled=${anyBusy}
+                    @click=${this.openSso}>
+                    <span class="authstack-sign-in__icon" aria-hidden="true">${SSO_ICON}</span>
+                    <span class="authstack-sign-in__label">${label}</span>
+                </button>
+            `;
+        }
+
+        const isBusy = this._ssoStatus !== 'idle';
+
+        return html`
+            <form class="authstack-sign-in__sso" aria-label=${label} @submit=${this.handleSsoSubmit} novalidate>
+                <div class="authstack-sign-in__sso-field">
+                    <label class="authstack-sign-in__sso-label" for=${this._ssoEmailId}>
+                        ${message('sso.email_label')}
+                    </label>
+                    <input
+                        id=${this._ssoEmailId}
+                        class="authstack-sign-in__sso-input"
+                        type="email"
+                        .value=${this._ssoEmail}
+                        @input=${(e: InputEvent) => { this._ssoEmail = (e.target as HTMLInputElement).value; }}
+                        ?disabled=${anyBusy}
+                        required
+                        autocomplete="email"
+                        placeholder=${sso.placeholder ?? message('sso.placeholder')} />
+                </div>
+                ${this._ssoError ? html`<div class="authstack-sign-in__sso-error" role="alert">${this._ssoError}</div>` : nothing}
+                <button
+                    class="authstack-sign-in__btn authstack-sign-in__sso-submit"
+                    type="submit"
+                    ?disabled=${anyBusy || !this._ssoEmail.trim()}
+                    aria-busy=${isBusy ? 'true' : 'false'}>
+                    ${isBusy
+                        ? html`<span class="authstack-sign-in__spinner" aria-hidden="true"></span>`
+                        : html`<span class="authstack-sign-in__icon" aria-hidden="true">${SSO_ICON}</span>`
+                    }
+                    <span class="authstack-sign-in__label">${sso.submitLabel ?? message('sso.submit')}</span>
+                </button>
+            </form>
+        `;
     }
 }
 

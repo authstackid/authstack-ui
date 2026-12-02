@@ -38,6 +38,18 @@ export interface MagicLinkConfig {
 // label = the button text.
 // prfOutputHandler = called with a passkey's WebAuthn PRF output after a sign-in, when the backend
 // has EnablePrf on; it never reaches the backend.
+/**
+ * "Sign in with SSO": the person types their address, and the SAML provider whose email domain it is in
+ * signs them in. One item for every SAML provider of the app, however many customers it has.
+ */
+export interface SsoConfig {
+    id:           'sso';
+    /** The button that opens the address field, and the form's heading. */
+    label?:       string;
+    placeholder?: string;
+    submitLabel?: string;
+}
+
 export interface PasskeyConfig {
     id:                'passkey';
     label?:            string;
@@ -53,7 +65,7 @@ export interface AuthStackConfig {
         registered: string;
         signedOut?: string;
     };
-    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | PasskeyConfig)[];
+    signInItems:    (ProviderConfig | DividerConfig | MagicLinkConfig | SsoConfig | PasskeyConfig)[];
     registerItems?: RegisterItemConfig[];
     // The wording of the components, by key, in place of the English: one flat map of failure codes
     // (`link_expired`) and `<component>.<what>` keys (`callback.back`). A key left out keeps its

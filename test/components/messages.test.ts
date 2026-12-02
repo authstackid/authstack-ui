@@ -76,6 +76,7 @@ const DEFAULT_ITEMS: AuthStackConfig['signInItems'] = [
     { id: 'github', label: 'Continue with GitHub' },
     { type: 'divider', label: 'or' },
     { id: 'magic-link' },
+    { id: 'sso' },
     { id: 'passkey' },
 ];
 
@@ -179,6 +180,24 @@ async function sendMagicLink(answer: { status: number; body?: unknown }): Promis
     await elementUpdated(el);
     el.querySelector<HTMLFormElement>('form.authstack-sign-in__ml')!.requestSubmit();
     await waitUntil(() => el.querySelector('.authstack-sign-in__ml-error, .authstack-sign-in__ml-sent'));
+    return el;
+}
+
+// Opens "Sign in with SSO", looks an address up, and waits for the answer's error, or for the lookup to start
+// when the backend never answers.
+async function lookUpSso(answer?: { status: number; body?: unknown }): Promise<AuthStackSignIn>
+{
+    if (answer) stubFetch({ '/saml/discover': answer });
+    else stubFetchHanging();
+    const el = await renderSignIn();
+    el.querySelector<HTMLButtonElement>('.authstack-sign-in__sso-open')!.click();
+    await elementUpdated(el);
+    await typeInto(el.querySelector<HTMLInputElement>('.authstack-sign-in__sso-input')!, 'a@example.com');
+    await elementUpdated(el);
+    el.querySelector<HTMLFormElement>('form.authstack-sign-in__sso')!.requestSubmit();
+    await waitUntil(() => answer
+        ? el.querySelector('.authstack-sign-in__sso-error')
+        : el.querySelector('.authstack-sign-in__sso-submit[aria-busy="true"]'));
     return el;
 }
 
@@ -291,6 +310,9 @@ describe('every message', () =>
         record(await sendMagicLink({ status: 400, body: { error: 'invalid_email', message: 'x' } }));
         record(await sendMagicLink({ status: 429, body: { error: 'rate_limited', message: 'x' } }));
         record(await sendMagicLink({ status: 500, body: { error: 'server_error', message: 'x' } }));
+        record(await lookUpSso({ status: 404, body: { error: 'sso_not_found', message: 'x' } }));
+        record(await lookUpSso({ status: 500, body: { error: 'server_error', message: 'x' } }));
+        record(await lookUpSso());
 
         // <authstack-passkey-sign-in>
         stubFetch();
