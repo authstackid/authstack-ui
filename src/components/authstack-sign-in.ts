@@ -257,7 +257,7 @@ export class AuthStackSignIn extends LitElement
 
     private renderAttribution(): TemplateResult
     {
-        // No key and a lapsed key are both unregistered use under the license. An unknown status
+        // No key and a lapsed key both leave the attribution the license requires. An unknown status
         // renders the plain slot, so licensed sites never flash attribution while the probe runs.
         if (this._license !== 'unregistered' && this._license !== 'expired')
         {
