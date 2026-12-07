@@ -4,7 +4,10 @@
    explicit data-theme attribute that overrides it either way. :not([data-theme="light"]) keeps
    an explicit light choice from being pulled back to dark on a dark-mode system. */
 
+/* Relayout's colours (rl-color-muted, in the markup) follow the page's color-scheme, so it is set
+   from the same choice as the tokens: the system's, until the toggle picks one. */
 :root {
+    color-scheme: light dark;
     --admin-bg: #ffffff;
     --admin-bg-elev: #f7f8fa;
     --admin-text: #14181f;
@@ -27,7 +30,12 @@
     }
 }
 
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
 :root[data-theme="dark"] {
+    color-scheme: dark;
     --admin-bg: #14181f;
     --admin-bg-elev: #1b2029;
     --admin-text: #eef1f6;

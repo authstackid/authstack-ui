@@ -1,9 +1,9 @@
 // Builds the admin bundle (Lit inlined — the page stands alone) and assembles dist/admin/: the JS,
-// a copy of relayout's CSS and the AuthStack favicon (refreshed from their own repos, not
-// duplicated by hand), the hand-authored shell stylesheet and page, and a version stamp. Then
-// copies the whole folder into the sibling authstack-dotnet repo, the frozen artifact it embeds
-// and serves — same hazard as api/vendor/README.md there: a change made here does nothing until
-// this script is rerun and the copy is committed.
+// relayout's CSS from the pinned @relayoutui/relayout package, the AuthStack favicon (refreshed
+// from its own repo, not duplicated by hand), the hand-authored shell stylesheet and page, and a
+// version stamp. Then copies the whole folder into the sibling authstack-dotnet repo, the frozen
+// artifact it embeds and serves — same hazard as api/vendor/README.md there: a change made here
+// does nothing until this script is rerun and the copy is committed.
 import { rollup } from 'rollup';
 import resolve from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
@@ -37,11 +37,15 @@ await bundle.write({
 });
 await bundle.close();
 
-// ── Copied from sibling repos ───────────────────────────────────────────────────────────────────
+// ── Relayout ─────────────────────────────────────────────────────────────────────────────────
+// From the installed package, pinned in devDependencies: its banner names the release, and every
+// machine builds the same bytes. Moving to another release is a version bump there.
+copyFileSync(fileURLToPath(import.meta.resolve('@relayoutui/relayout/relayout.css')), join(assetsDir, 'relayout.css'));
+
+// ── Copied from a sibling repo ──────────────────────────────────────────────────────────────────
 // authstack-ui sits at authstack/repos/authstack-ui, so three levels up is the folder holding
-// relayout and codesense.
+// codesense.
 const siblings = join(root, '..', '..', '..');
-copyFileSync(join(siblings, 'relayout', 'repos', 'relayout', 'dist', 'css', 'relayout.css'), join(assetsDir, 'relayout.css'));
 copyFileSync(join(siblings, 'codesense', 'logos', 'dist', 'authstack-favicon.ico'), join(assetsDir, 'authstack-favicon.ico'));
 
 // ── Hand-authored ────────────────────────────────────────────────────────────────────────────
