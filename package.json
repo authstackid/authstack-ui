@@ -51,6 +51,7 @@
     "scripts": {
         "build": "node scripts/clean.js && rollup -c",
         "build:admin": "node scripts/build-admin.js",
+        "check:relayout": "relayout check src/admin scripts/admin-assets",
         "build:types": "tsc -p tsconfig.esm.json --emitDeclarationOnly --declaration --outDir dist/esm",
         "dev": "rollup -c --watch",
         "test": "vitest run",
@@ -72,6 +73,7 @@
     },
     "devDependencies": {
         "@open-wc/testing": "^4.0.0",
+        "@relayoutui/relayout": "0.8.2",
         "@rollup/plugin-node-resolve": "^15.0.0",
         "@rollup/plugin-terser": "^0.4.4",
         "@rollup/plugin-typescript": "^11.0.0",

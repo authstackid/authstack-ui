@@ -337,7 +337,7 @@ export class AdminSamlPage extends LitElement
 
             <section class="rl-column rl-gap-s">
                 <h2>Find by reference</h2>
-                <p class="rl-color-text-muted">
+                <p class="rl-color-muted">
                     The reference a failed sign-in's error screen shows, which the customer's IT admin can quote.
                 </p>
                 <form class="admin-search rl-row rl-gap-s" @submit=${this._onFind}>
@@ -361,7 +361,7 @@ export class AdminSamlPage extends LitElement
             <section class="rl-column rl-gap-s">
                 <h2>Recent attempts</h2>
                 ${page.recording ? html`
-                    <p class="rl-color-text-muted">
+                    <p class="rl-color-muted">
                         The last ${page.ringSize} sign-in attempts through this provider, newest first.
                     </p>
                 ` : html`

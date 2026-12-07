@@ -103,7 +103,7 @@ export class AdminConfigPage extends LitElement
     {
         return html`
             <section class="rl-column rl-gap-s">
-                <p class="rl-color-text-muted">
+                <p class="rl-color-muted">
                     The providers configured for this deployment. Client secrets are never
                     shown — only a fingerprint, so you can confirm two environments load the same
                     value. A SAML provider's name leads to its page: what to give the IdP, and its

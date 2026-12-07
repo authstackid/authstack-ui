@@ -307,7 +307,7 @@ export class AdminSamlFormPage extends LitElement
         return html`
             <section class="rl-column rl-gap-s">
                 <h2>1. Give these to the IdP</h2>
-                <p class="rl-color-text-muted">
+                <p class="rl-color-muted">
                     Set up the app at the IdP with these values${this._isEdit ? '' : ', which follow the id you choose below'}.
                     The IdP can also import them from the SP metadata URL, once the provider is saved.
                 </p>

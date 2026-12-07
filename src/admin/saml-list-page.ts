@@ -93,7 +93,7 @@ export class AdminSamlListPage extends LitElement
     {
         return html`
             <section class="rl-column rl-gap-s">
-                <p class="rl-color-text-muted">
+                <p class="rl-color-muted">
                     The identity providers people sign in with through SAML. Those from the app's settings are
                     changed there. People sign in with any of them by typing their address: its domain picks the
                     provider.
@@ -116,7 +116,7 @@ export class AdminSamlListPage extends LitElement
                             <tr>
                                 <td>
                                     <a href=${adminHref(samlPath(p.id))} data-provider-id=${p.id} @click=${this._onProvider}>${p.name}</a>
-                                    ${p.name !== p.id ? html`<div class="rl-color-text-muted"><code>${p.id}</code></div>` : nothing}
+                                    ${p.name !== p.id ? html`<div class="rl-color-muted"><code>${p.id}</code></div>` : nothing}
                                 </td>
                                 <td>${p.source === 'settings' ? 'Settings' : 'Added here'}</td>
                                 <td>${p.emailDomains.join(', ')}</td>
@@ -125,7 +125,7 @@ export class AdminSamlListPage extends LitElement
                                     : html`<span class="admin-status admin-status--locked">Off</span>`}</td>
                                 <td>${p.lastAttempt
                                     ? html`${outcomeLabel(p.lastAttempt.outcome, p.lastAttempt.reason)}
-                                        <div class="rl-color-text-muted">${AdminSamlListPage._formatDate(p.lastAttempt.at)}</div>`
+                                        <div class="rl-color-muted">${AdminSamlListPage._formatDate(p.lastAttempt.at)}</div>`
                                     : '—'}</td>
                             </tr>
                         `)}

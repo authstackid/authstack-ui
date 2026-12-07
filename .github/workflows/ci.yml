@@ -24,6 +24,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Relayout names
+        run: npm run check:relayout
+
       - name: Build
         run: npm run build
 
