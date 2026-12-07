@@ -51,6 +51,7 @@
     "scripts": {
         "build": "node scripts/clean.js && rollup -c",
         "build:admin": "node scripts/build-admin.js",
+        "check:relayout": "relayout check src/admin scripts/admin-assets",
         "build:types": "tsc -p tsconfig.esm.json --emitDeclarationOnly --declaration --outDir dist/esm",
         "dev": "rollup -c --watch",
         "test": "vitest run",
