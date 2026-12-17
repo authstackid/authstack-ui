@@ -246,8 +246,8 @@ describe('admin Config page', () =>
             ok: true,
             data: {
                 providers: [
-                    { id: 'acme', type, configured: true, registered: true, clientId: '', clientSecretFingerprint: null, tenant: null },
-                    { id: 'github', type: 'oauth', configured: true, registered: true, clientId: 'gh', clientSecretFingerprint: 'ab', tenant: null },
+                    { id: 'acme', type, configured: true, clientId: '', clientSecretFingerprint: null, tenant: null },
+                    { id: 'github', type: 'oauth', configured: true, clientId: 'gh', clientSecretFingerprint: 'ab', tenant: null },
                 ],
                 settings: null,
             },
