@@ -85,7 +85,7 @@
         "@open-wc/testing": "^4.0.0",
         "@relayoutui/relayout": "0.8.2",
         "@rollup/plugin-node-resolve": "^15.0.0",
-        "@rollup/plugin-terser": "^0.4.4",
+        "@rollup/plugin-terser": "^1.1.0",
         "@rollup/plugin-typescript": "^11.0.0",
         "@web/dev-server-esbuild": "^2.0.0",
         "@web/test-runner": "^0.19.0",
