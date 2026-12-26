@@ -3,6 +3,15 @@
     "version": "0.0.0",
     "description": "Ready-to-use sign-in components for web apps. Pair with AuthStackId.AuthStack to get the OAuth integration layer for ASP.NET Core. Supports GitHub, Google, and Microsoft, OIDC providers, or a SAML 2.0 identity provider.",
     "license": "SEE LICENSE IN LICENSE",
+    "author": "authstack.id",
+    "homepage": "https://authstack.id",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/authstackid/authstack-ui"
+    },
+    "bugs": {
+        "url": "https://github.com/authstackid/authstack-ui/issues"
+    },
     "type": "module",
     "main": "./dist/esm/index.js",
     "module": "./dist/esm/index.js",
@@ -44,10 +53,6 @@
     "files": [
         "dist"
     ],
-    "publishConfig": {
-        "registry": "https://npm.pkg.github.com/",
-        "access": "public"
-    },
     "scripts": {
         "build": "node scripts/clean.js && rollup -c",
         "build:admin": "node scripts/build-admin.js",
@@ -60,10 +65,15 @@
         "typecheck": "tsc --noEmit"
     },
     "keywords": [
+        "authstack",
+        "authentication",
         "oauth",
-        "lit",
+        "oidc",
+        "saml",
+        "passkeys",
+        "magic-link",
         "web-components",
-        "auth"
+        "lit"
     ],
     "dependencies": {
         "tslib": "^2.6.0"

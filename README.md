@@ -202,4 +202,4 @@ texts are on the [components page](https://authstack.id/docs/frontend/components
 
 ---
 
-Licensed under the AuthStack License. See [LICENSE](LICENSE) for full terms.
+Licensed under the AuthStack License. See [LICENSE](https://github.com/authstackid/authstack-ui/blob/main/LICENSE) for full terms.
