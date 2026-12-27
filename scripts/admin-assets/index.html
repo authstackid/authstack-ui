@@ -7,7 +7,7 @@
      %ADMIN_BASE% (/{prefix}/admin/) lets deep links (e.g. /{prefix}/admin/users) resolve the
      assets below against the page's real mount point instead of their own path segment.
      %ADMIN_VERSION% is the package version this build was packed with — a path segment on every
-     asset URL below, not a query string, so the plain path-based CloudFront cache key still busts
+     asset URL below, not a query string, so a CDN's plain path-based cache key still busts
      correctly on release without a custom cache policy. ServeAsset ignores the segment; it exists
      only so the URL — and so the cache entry — changes whenever the content does. It is
      URL-escaped, since it sits in a path.

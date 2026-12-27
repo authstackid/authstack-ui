@@ -1,6 +1,6 @@
-// Date-range resolution for the admin dashboard's period dropdown. Mirrors the portal's own
-// dashboard-periods.ts key format exactly, so a key resolved here matches one the backend's
-// Statistics/StatsPeriods.cs computes for the same moment — both derive it in UTC for that reason.
+// Date-range resolution for the admin dashboard's period dropdown. Uses the same key format as
+// authstack-dotnet's Statistics/StatsPeriods.cs, so a key resolved here matches one the backend
+// computes for the same moment — both derive it in UTC for that reason.
 
 export type DashboardRange = 'today' | 'week' | 'month' | 'year' | 'all-time';
 
