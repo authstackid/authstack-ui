@@ -61,8 +61,7 @@ export function adminHref(path: string): string
     return `${adminApi.root}${path}`;
 }
 
-/** Pushes a path below the area's root and fires a popstate so admin-app re-renders — the same
- *  pattern the portal admin's adminNavigate uses. */
+/** Pushes a path below the area's root and fires a popstate so admin-app re-renders. */
 export function adminNavigate(path: string): void
 {
     history.pushState({}, '', adminHref(path));
