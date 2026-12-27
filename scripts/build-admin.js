@@ -2,8 +2,8 @@
 // relayout's CSS from the pinned @relayoutui/relayout package, the AuthStack favicon (refreshed
 // from its own repo, not duplicated by hand), the hand-authored shell stylesheet and page, and a
 // version stamp. Then copies the whole folder into the sibling authstack-dotnet repo, the frozen
-// artifact it embeds and serves — same hazard as api/vendor/README.md there: a change made here
-// does nothing until this script is rerun and the copy is committed.
+// artifact it embeds and serves: a change made here does nothing until this script is rerun and
+// the copy is committed.
 import { rollup } from 'rollup';
 import resolve from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
