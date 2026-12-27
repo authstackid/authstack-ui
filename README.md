@@ -42,12 +42,18 @@ with every function and class the package exports by name, such as `configure`, 
 <script>
     AuthStack.configure({ baseUrl: '/authstack', mode: 'mpa', redirects: { /* … */ }, signInItems: [ /* … */ ] });
 </script>
+
+<authstack-sign-in></authstack-sign-in>
 ```
+
+Put the script and the `configure()` call before the elements. The elements already in the page render as soon as the
+script registers them, and one that renders before `configure()` keeps that first render: `<authstack-sign-in>` says
+"AuthStack.configure() has not been called." and does not draw again.
 
 ## Configuration
 
-Call `configure()` once when the app starts, then `authManager.refreshTokens()` to sign the person back in from their
-session cookie after a page load:
+Call `configure()` once when the app starts, before any element renders, then `authManager.refreshTokens()` to sign
+the person back in from their session cookie after a page load:
 
 ```ts
 import { configure, authManager } from '@authstackid/authstack-ui';
