@@ -47,8 +47,8 @@ with every function and class the package exports by name, such as `configure`, 
 ```
 
 Put the script and the `configure()` call before the elements. The elements already in the page render as soon as the
-script registers them, and one that renders before `configure()` says "AuthStack.configure() has not been called." and
-does not draw again.
+script registers them, and one that renders before `configure()` keeps that first render: `<authstack-sign-in>` says
+"AuthStack.configure() has not been called." and does not draw again.
 
 ## Configuration
 
