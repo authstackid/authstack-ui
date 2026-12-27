@@ -43,7 +43,7 @@ await bundle.close();
 copyFileSync(fileURLToPath(import.meta.resolve('@relayoutui/relayout/relayout.css')), join(assetsDir, 'relayout.css'));
 
 // ── Kept in admin-assets/ ───────────────────────────────────────────────────────────────────────
-// The favicon is a copy of AuthStack's, the one the site uses: replace it there when the logo
+// The favicon is a copy of AuthStack's, the one the site uses: replace this copy when the logo
 // changes. The stylesheet and the page are written by hand.
 copyFileSync(join(here, 'admin-assets', 'authstack-favicon.ico'), join(assetsDir, 'authstack-favicon.ico'));
 copyFileSync(join(here, 'admin-assets', 'admin.css'), join(assetsDir, 'admin.css'));
