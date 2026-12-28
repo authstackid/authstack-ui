@@ -57,7 +57,7 @@ writeFileSync(join(outDir, 'version.txt'), `${pkg.version}\n`);
 console.log(`Built dist/admin (@authstackid/authstack-ui ${pkg.version})`);
 
 // ── Copy into authstack-dotnet ───────────────────────────────────────────────────────────────
-const dotnetTarget = join(root, '..', 'authstack-dotnet', 'src', 'AuthStackId.AuthStack', 'Admin', 'wwwroot');
+const dotnetTarget = join(root, '..', 'authstack-dotnet', 'src', 'AuthStack', 'Admin', 'wwwroot');
 rmSync(dotnetTarget, { recursive: true, force: true });
 mkdirSync(dotnetTarget, { recursive: true });
 cpSync(outDir, dotnetTarget, { recursive: true });
